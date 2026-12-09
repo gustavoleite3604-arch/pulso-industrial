@@ -1,0 +1,340 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.pump-viewer-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.canvas-stage {
+  position: relative;
+  width: 100%;
+  height: 228px;
+  border-radius: 11px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 52% 48%, rgba(28, 64, 110, 0.34) 0%, rgba(9, 16, 29, 0.94) 72%),
+    #070d18;
+  border: 1px solid rgba(92, 138, 198, 0.24);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.55);
+  user-select: none;
+}
+
+.pump-viewer-root.expanded .canvas-stage {
+  height: 320px;
+}
+
+.webgl-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  outline: none;
+}
+
+.webgl-canvas:active {
+  cursor: grabbing;
+}
+
+/* TOP HUD TOOLBAR */
+.hud-toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.hud-btn {
+  pointer-events: auto;
+  padding: 4px 8.5px;
+  border-radius: 6px;
+  border: 1px solid rgba(102, 148, 206, 0.28);
+  background: rgba(9, 18, 32, 0.82);
+  backdrop-filter: blur(8px);
+  color: #c5d6ec;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.hud-btn:hover {
+  background: rgba(25, 46, 78, 0.92);
+  color: #ffffff;
+  border-color: rgba(125, 178, 242, 0.5);
+}
+
+.hud-btn.active {
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.9) 0%, rgba(217, 119, 6, 0.9) 100%);
+  border-color: rgba(253, 224, 71, 0.65);
+  color: #160f04;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.42);
+}
+
+.hud-btn.icon-only {
+  margin-left: auto;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+/* 3D PROJECTED HOTSPOT PINS */
+.hotspot-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(96, 165, 250, 0.55);
+  background: rgba(8, 17, 32, 0.86);
+  backdrop-filter: blur(6px);
+  color: #e6f0fd;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 5;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  white-space: nowrap;
+}
+
+.hotspot-pin:hover,
+.hotspot-pin.selected {
+  transform: translate(-50%, -50%) scale(1.08);
+  border-color: #38bdf8;
+  background: rgba(14, 36, 66, 0.95);
+  z-index: 7;
+}
+
+.hotspot-pin.critical {
+  border-color: rgba(251, 146, 60, 0.85);
+  background: rgba(68, 26, 8, 0.88);
+  color: #fef3c7;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+}
+
+.pin-num {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hotspot-pin.critical .pin-num {
+  background: #f59e0b;
+  color: #170f03;
+}
+
+.pin-label {
+  max-width: 86px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* BOTTOM LIVE BAR ON CANVAS */
+.stage-bottom-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.live-hydraulics {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(7, 15, 28, 0.85);
+  border: 1px solid rgba(86, 134, 196, 0.28);
+  font-size: 10.5px;
+  color: #bed2ec;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-hydraulics strong {
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+.live-hydraulics .sep {
+  opacity: 0.45;
+}
+
+.orbit-hint {
+  font-size: 9.5px;
+  color: rgba(176, 198, 226, 0.72);
+  background: rgba(7, 14, 26, 0.65);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+/* PART SPECIFICATIONS DRAWER */
+.part-specs-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.part-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.part-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(86, 128, 184, 0.2);
+  background: rgba(10, 19, 34, 0.72);
+  color: #9fb5d1;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.15s ease;
+}
+
+.part-tab:hover {
+  background: rgba(24, 42, 70, 0.85);
+  color: #e6f0fc;
+}
+
+.part-tab.active {
+  background: rgba(37, 99, 235, 0.24);
+  border-color: rgba(96, 165, 250, 0.6);
+  color: #ffffff;
+}
+
+.part-tab.critical.active {
+  background: rgba(217, 119, 6, 0.24);
+  border-color: rgba(251, 191, 36, 0.68);
+  color: #fef3c7;
+}
+
+.tab-badge {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.part-detail-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(8, 15, 28, 0.78);
+  border: 1px solid rgba(88, 130, 186, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.part-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.part-detail-head strong {
+  display: block;
+  font-size: 11.5px;
+  color: #f1f6fd;
+}
+
+.part-detail-head small {
+  display: block;
+  font-size: 10px;
+  color: #8ba3c2;
+  margin-top: 1px;
+}
+
+.part-status-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+  white-space: nowrap;
+}
+
+.part-status-pill.warning {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+.part-status-pill.critical {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+}
+
+.part-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.spec-cell {
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(16, 28, 48, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.spec-lbl {
+  font-size: 9.5px;
+  color: #879fbe;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spec-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e8f1fc;
+  white-space: nowrap;
+}
+
+.spec-val.alert {
+  color: #fb923c;
+}
+
+@media (max-width: 520px) {
+  .part-specs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pin-label {
+    display: none;
+  }
+}

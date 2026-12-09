@@ -1,0 +1,135 @@
+<div class="pump-viewer-root" [class.expanded]="expanded()">
+  <!-- 3D CANVAS STAGE -->
+  <div class="canvas-stage" #stageEl>
+    <!-- Top HUD Mode Controls -->
+    <div class="hud-toolbar" role="toolbar" aria-label="Modos de visualização 3D">
+      <button
+        type="button"
+        class="hud-btn"
+        [class.active]="autoRotate()"
+        (click)="toggleAutoRotate()"
+        title="Rotação automática 360°"
+      >
+        360°
+      </button>
+      <button
+        type="button"
+        class="hud-btn"
+        [class.active]="viewMode() === 'xray'"
+        (click)="setMode('xray')"
+        title="Ver rotor interno em Raio-X"
+      >
+        Raio-X
+      </button>
+      <button
+        type="button"
+        class="hud-btn"
+        [class.active]="viewMode() === 'exploded'"
+        (click)="setMode('exploded')"
+        title="Separar peças da motobomba (Vista Explodida)"
+      >
+        Explodir
+      </button>
+      <button
+        type="button"
+        class="hud-btn"
+        [class.active]="viewMode() === 'thermal'"
+        (click)="setMode('thermal')"
+        title="Mapa de calor térmico 3D"
+      >
+        Térmico
+      </button>
+      <button
+        type="button"
+        class="hud-btn icon-only"
+        (click)="resetCamera()"
+        title="Centralizar câmera 3D"
+        aria-label="Centralizar câmera 3D"
+      >
+        ⟲
+      </button>
+    </div>
+
+    <!-- WebGL Canvas -->
+    <canvas #canvasEl class="webgl-canvas" aria-label="Modelo 3D interativo da Bomba Centrífuga"></canvas>
+
+    <!-- 3D Projected Interactive Hotspot Pins -->
+    @for (spot of projectedHotspots(); track spot.id) {
+      @if (spot.visible) {
+        <button
+          type="button"
+          class="hotspot-pin"
+          [class.selected]="selectedPartId() === spot.id"
+          [class.critical]="spot.status === 'critical'"
+          [class.warning]="spot.status === 'warning'"
+          [style.left.px]="spot.screenX"
+          [style.top.px]="spot.screenY"
+          (click)="selectPart(spot.id)"
+          [title]="spot.title + ' — ' + spot.subtitle"
+        >
+          <span class="pin-num">{{ spot.badgeNumber }}</span>
+          <span class="pin-label">{{ spot.title }}</span>
+        </button>
+      }
+    }
+
+    <!-- Bottom Live Telemetry HUD Overlay -->
+    <div class="stage-bottom-bar">
+      <div class="live-hydraulics">
+        <span><strong>{{ telemetry().flowRateM3h.toFixed(1) }}</strong> m³/h</span>
+        <span class="sep">•</span>
+        <span><strong>{{ telemetry().headPressureBar.toFixed(2) }}</strong> bar</span>
+        <span class="sep">•</span>
+        <span><strong>{{ telemetry().rpm }}</strong> RPM</span>
+      </div>
+      <span class="orbit-hint">Arraste p/ girar • Scroll zoom</span>
+    </div>
+  </div>
+
+  <!-- TECHNICAL SPECIFICATIONS PANEL FOR SELECTED 3D PART -->
+  <div class="part-specs-box">
+    <div class="part-tabs" role="tablist" aria-label="Componentes da motobomba">
+      @for (part of hotspotsConfig(); track part.id) {
+        <button
+          type="button"
+          role="tab"
+          class="part-tab"
+          [class.active]="selectedPartId() === part.id"
+          [class.critical]="part.status === 'critical'"
+          [attr.aria-selected]="selectedPartId() === part.id"
+          (click)="selectPart(part.id)"
+        >
+          <span class="tab-badge">{{ part.badgeNumber }}</span>
+          <span>{{ part.title }}</span>
+        </button>
+      }
+    </div>
+
+    @if (selectedPartSpec(); as activePart) {
+      <div class="part-detail-card">
+        <div class="part-detail-head">
+          <div>
+            <strong>{{ activePart.title }} — {{ activePart.subtitle }}</strong>
+            <small>Material: {{ activePart.material }}</small>
+          </div>
+          <span class="part-status-pill" [class]="activePart.status">
+            @switch (activePart.status) {
+              @case ('critical') { Superaquecimento }
+              @case ('warning') { Atenção }
+              @default { Nominal }
+            }
+          </span>
+        </div>
+
+        <div class="part-specs-grid">
+          @for (spec of activePart.specs; track spec.label) {
+            <div class="spec-cell">
+              <span class="spec-lbl">{{ spec.label }}</span>
+              <strong class="spec-val" [class.alert]="spec.isAlert">{{ spec.value }}</strong>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </div>
+</div>

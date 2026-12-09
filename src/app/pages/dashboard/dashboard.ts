@@ -1,0 +1,1427 @@
+import {
+  Component,
+  DestroyRef,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import {
+  buildDonutChartView,
+  buildSmoothWavePaths,
+  buildTelemetryChartView,
+  findNearestPointIndex,
+  formatDateTimeParts,
+  roundCoord,
+} from './dashboard-chart.utils';
+import {
+  AlertItem,
+  AnomalyAlertView,
+  BrandConfig,
+  DonutArcView,
+  DonutChartView,
+  EquipmentAsset,
+  EquipmentHealth,
+  EquipmentStatusSlice,
+  KpiCardData,
+  KpiCardView,
+  NavItem,
+  NavTabId,
+  OperatorProfile,
+  PerformanceBarSample,
+  PerformanceMetricData,
+  PerformanceMetricView,
+  PlantUnitOption,
+  PromoCardConfig,
+  SvgSamplePoint,
+  TelemetryChartView,
+  TelemetrySample,
+  TimeRangeKey,
+} from './dashboard.models';
+import { Pump3dViewer } from './pump-3d-viewer/pump-3d-viewer';
+import {
+  PumpLiveTelemetryInput,
+  PumpTechnicalSpecGroup,
+} from './pump-3d-viewer/pump-3d-viewer.models';
+
+const INITIAL_TEMP_VALUES: readonly number[] = [
+  70.0, 75.6, 74.4, 76.1, 73.3, 80.0, 77.2, 78.9, 80.6, 83.3, 85.6, 82.8, 85.0, 83.3, 83.9, 80.6,
+  82.2, 84.4, 83.9, 87.8, 90.6, 87.2, 84.4, 83.9, 82.2, 79.4, 82.2, 82.8, 81.1, 83.9, 86.7, 84.4,
+  82.8, 84.4, 78.5,
+];
+
+const INITIAL_VIB_VALUES: readonly number[] = [
+  2.44, 3.48, 3.7, 4.0, 3.85, 4.37, 3.93, 4.07, 4.0, 4.67, 4.96, 4.81, 5.33, 4.59, 4.74, 4.52,
+  3.85, 4.07, 4.3, 4.67, 4.52, 5.04, 5.56, 5.78, 5.26, 5.11, 5.63, 5.56, 5.33, 5.48, 5.11, 5.41,
+  5.63, 5.15, 4.8,
+];
+
+const INITIAL_BAR_HEIGHTS: readonly number[] = [
+  36, 56, 30, 62, 68, 34, 48, 86, 52, 92, 66, 95, 58, 74, 32, 64, 42, 78, 84, 52, 69, 60, 88, 54,
+  40, 76, 63, 72, 46, 65,
+];
+
+function createInitialSamples(values: readonly number[], baseHour = 20): TelemetrySample[] {
+  const total = values.length;
+  return values.map((value, idx) => {
+    const progressHours = (idx / Math.max(1, total - 1)) * baseHour;
+    const hh = String(Math.floor(progressHours)).padStart(2, '0');
+    const mm = String(Math.floor((progressHours % 1) * 60)).padStart(2, '0');
+    return {
+      timestamp: `${hh}:${mm}`,
+      value,
+    };
+  });
+}
+
+@Component({
+  selector: 'app-dashboard',
+  imports: [Pump3dViewer],
+  templateUrl: './dashboard.html',
+  styleUrl: './dashboard.css',
+})
+export class Dashboard {
+  private readonly destroyRef = inject(DestroyRef);
+  private tickCounter = 0;
+  private barSeq = 100;
+
+  // Navigation & Popover UI Signals
+  protected readonly activeNav = signal<NavTabId>('dashboard');
+  protected readonly searchQuery = signal<string>('');
+  protected readonly searchFocused = signal<boolean>(false);
+  protected readonly selectedRange = signal<TimeRangeKey>('24h');
+  protected readonly selectedAssetScope = signal<string>('all');
+  protected readonly activeHealthFilter = signal<EquipmentHealth | 'all'>('all');
+  protected readonly alertSeverityFilter = signal<'all' | 'critical' | 'warning' | 'info'>('all');
+  protected readonly showAnomalyModal = signal<boolean>(false);
+  protected readonly showNotificationsPanel = signal<boolean>(false);
+  protected readonly showOperatorMenu = signal<boolean>(false);
+  protected readonly showPlantMenu = signal<boolean>(false);
+
+  // Live Engine Controls
+  protected readonly isLiveStreaming = signal<boolean>(true);
+  protected readonly updateIntervalSec = signal<1 | 2 | 4>(2);
+  protected readonly tempCriticalLimit = signal<number>(88);
+  protected readonly vibCriticalLimit = signal<number>(6.2);
+  protected readonly nowDate = signal<Date>(new Date());
+  protected readonly secondsSinceLastSample = signal<number>(0);
+
+  // Interactive Chart Hover Signals
+  protected readonly hoveredChartPoints = signal<Readonly<Record<string, number | null>>>({
+    'telemetry-temp': null,
+    'telemetry-vib': null,
+  });
+  protected readonly hoveredDonutSliceId = signal<string | null>(null);
+  protected readonly hoveredBarSample = signal<PerformanceBarSample | null>(null);
+
+  // Brand & Promo Configuration
+  protected readonly brand = signal<BrandConfig>({
+    firstLine: 'Pulso',
+    secondLine: 'Industrial',
+    ariaLabel: 'Menu principal',
+  });
+
+  protected readonly promoCard = signal<PromoCardConfig>({
+    imageUrl: '/images/sidebar-industry.jpg',
+    imageAlt: 'Complexo industrial conectado',
+    title: 'Indústria',
+    subtitleLines: ['mais conectada,', 'mais eficiente.'],
+  });
+
+  protected readonly operatorProfiles: readonly OperatorProfile[] = [
+    {
+      id: 'op-1',
+      fullName: 'João Dias',
+      roleLabel: 'Operador Industrial',
+      initials: 'JD',
+    },
+    {
+      id: 'op-2',
+      fullName: 'Marina Costa',
+      roleLabel: 'Eng. de Manutenção',
+      initials: 'MC',
+    },
+    {
+      id: 'op-3',
+      fullName: 'Carlos Mendes',
+      roleLabel: 'Supervisor de Planta',
+      initials: 'CM',
+    },
+  ];
+
+  protected readonly operator = signal<OperatorProfile>(this.operatorProfiles[0]);
+
+  protected readonly plantUnits: readonly PlantUnitOption[] = [
+    { id: 'unit-sp1', label: 'Unidade Monitorada', cityState: 'Planta São Paulo #01' },
+    { id: 'unit-cp2', label: 'Unidade Monitorada', cityState: 'Polo Campinas #02' },
+    { id: 'unit-rj3', label: 'Unidade Monitorada', cityState: 'Complexo Sul #03' },
+  ];
+
+  protected readonly selectedPlant = signal<PlantUnitOption>(this.plantUnits[0]);
+
+  protected readonly sectionTitles = {
+    searchPlaceholder: 'Buscar equipamentos, ativos...',
+    searchAriaLabel: 'Buscar equipamentos ou ativos',
+    kpisAriaLabel: 'Indicadores principais',
+    realtimeTitle: 'Monitoramento em Tempo Real',
+    equipmentStatusTitle: 'Status dos Equipamentos',
+    performanceTitle: 'Resumo de Desempenho',
+    latestAlertsTitle: 'Últimos Alertas',
+    viewAllAlertsLabel: 'Ver Todos',
+  } as const;
+
+  protected readonly rangeLabels: Readonly<Record<TimeRangeKey, string>> = {
+    '24h': 'Últimas 24h',
+    '12h': 'Últimas 12h',
+    '7d': 'Últimos 7 dias',
+  };
+
+  // Real 12-Equipment Industrial Fleet
+  protected readonly fleetAssets = signal<readonly EquipmentAsset[]>([
+    {
+      id: 'eq-102',
+      code: 'Motobomba #102',
+      name: 'Bomba Centrífuga KSB MegaCPK 100-250',
+      sector: 'Bombeamento Principal',
+      health: 'anomaly',
+      temperature: 91.4,
+      tempLimit: 85.0,
+      vibration: 4.8,
+      vibLimit: 5.5,
+      powerKw: 48.0,
+      efficiencyPct: 89.4,
+      currentAmp: 68.2,
+      uptimePct: 97.4,
+    },
+    {
+      id: 'eq-003',
+      code: 'Bomba #03',
+      name: 'Bomba Centrífuga Hidráulica',
+      sector: 'Circuito Hidráulico',
+      health: 'operational',
+      temperature: 78.6,
+      tempLimit: 85.0,
+      vibration: 5.3,
+      vibLimit: 5.8,
+      powerKw: 29.5,
+      efficiencyPct: 94.1,
+      currentAmp: 41.0,
+      uptimePct: 99.1,
+    },
+    {
+      id: 'eq-007',
+      code: 'Motor #07',
+      name: 'Motor Laminador Principal',
+      sector: 'Laminação',
+      health: 'operational',
+      temperature: 76.4,
+      tempLimit: 85.0,
+      vibration: 4.2,
+      vibLimit: 5.5,
+      powerKw: 42.0,
+      efficiencyPct: 96.2,
+      currentAmp: 55.4,
+      uptimePct: 99.7,
+    },
+    {
+      id: 'eq-001',
+      code: 'Compressor #01',
+      name: 'Compressor Parafuso Central',
+      sector: 'Pneumática',
+      health: 'operational',
+      temperature: 80.2,
+      tempLimit: 86.0,
+      vibration: 4.7,
+      vibLimit: 5.6,
+      powerKw: 36.5,
+      efficiencyPct: 95.1,
+      currentAmp: 49.8,
+      uptimePct: 99.5,
+    },
+    {
+      id: 'eq-004',
+      code: 'Turbina #04',
+      name: 'Turbina de Cogeração',
+      sector: 'Utilidades Térmicas',
+      health: 'operational',
+      temperature: 82.1,
+      tempLimit: 88.0,
+      vibration: 4.6,
+      vibLimit: 5.5,
+      powerKw: 51.0,
+      efficiencyPct: 96.6,
+      currentAmp: 64.1,
+      uptimePct: 99.8,
+    },
+    {
+      id: 'eq-009',
+      code: 'Exaustor #09',
+      name: 'Exaustor Industrial Norte',
+      sector: 'Ventilação',
+      health: 'operational',
+      temperature: 73.5,
+      tempLimit: 84.0,
+      vibration: 4.1,
+      vibLimit: 5.5,
+      powerKw: 18.5,
+      efficiencyPct: 95.4,
+      currentAmp: 25.3,
+      uptimePct: 99.4,
+    },
+    {
+      id: 'eq-002',
+      code: 'Esteira #02',
+      name: 'Transportador Metálico B',
+      sector: 'Expedição',
+      health: 'operational',
+      temperature: 71.8,
+      tempLimit: 82.0,
+      vibration: 3.9,
+      vibLimit: 5.2,
+      powerKw: 14.2,
+      efficiencyPct: 96.9,
+      currentAmp: 19.7,
+      uptimePct: 99.6,
+    },
+    {
+      id: 'eq-005',
+      code: 'Redutor #05',
+      name: 'Redutor Planetário Moagem',
+      sector: 'Moagem',
+      health: 'operational',
+      temperature: 79.4,
+      tempLimit: 85.0,
+      vibration: 4.9,
+      vibLimit: 5.6,
+      powerKw: 24.3,
+      efficiencyPct: 94.8,
+      currentAmp: 34.2,
+      uptimePct: 99.0,
+    },
+    {
+      id: 'eq-008',
+      code: 'Bomba #08',
+      name: 'Bomba Torre Resfriamento',
+      sector: 'Refrigeração',
+      health: 'operational',
+      temperature: 74.1,
+      tempLimit: 84.0,
+      vibration: 4.3,
+      vibLimit: 5.5,
+      powerKw: 19.0,
+      efficiencyPct: 95.8,
+      currentAmp: 27.1,
+      uptimePct: 99.5,
+    },
+    {
+      id: 'eq-010',
+      code: 'Gerador #01',
+      name: 'Gerador Auxiliar Síncrono',
+      sector: 'Subestação',
+      health: 'operational',
+      temperature: 77.2,
+      tempLimit: 86.0,
+      vibration: 4.5,
+      vibLimit: 5.5,
+      powerKw: 10.5,
+      efficiencyPct: 95.7,
+      currentAmp: 15.8,
+      uptimePct: 99.9,
+    },
+    {
+      id: 'eq-006',
+      code: 'Prensa #06',
+      name: 'Prensa Hidráulica 400T',
+      sector: 'Estamparia',
+      health: 'operational',
+      temperature: 79.8,
+      tempLimit: 85.0,
+      vibration: 5.0,
+      vibLimit: 5.6,
+      powerKw: 10.8,
+      efficiencyPct: 94.6,
+      currentAmp: 16.4,
+      uptimePct: 98.9,
+    },
+    {
+      id: 'eq-011',
+      code: 'Misturador #11',
+      name: 'Misturador Tanque Inox',
+      sector: 'Processo Base',
+      health: 'operational',
+      temperature: 77.5,
+      tempLimit: 84.0,
+      vibration: 4.4,
+      vibLimit: 5.4,
+      powerKw: 7.7,
+      efficiencyPct: 95.5,
+      currentAmp: 11.9,
+      uptimePct: 99.3,
+    },
+  ]);
+
+  // Live Rolling Time Series Signals
+  private readonly liveTempSamples = signal<readonly TelemetrySample[]>(
+    createInitialSamples(INITIAL_TEMP_VALUES),
+  );
+  private readonly liveVibSamples = signal<readonly TelemetrySample[]>(
+    createInitialSamples(INITIAL_VIB_VALUES),
+  );
+  private readonly liveTickLabels = signal<readonly string[]>([
+    '00h',
+    '04h',
+    '08h',
+    '12h',
+    '16h',
+    '20h',
+  ]);
+
+  private readonly kpiMonitoredWave = signal<readonly number[]>([
+    22, 28, 25, 31, 24, 27, 32, 41, 54, 58, 49,
+  ]);
+  private readonly kpiOperationalWave = signal<readonly number[]>([
+    19, 25, 22, 18, 26, 33, 45, 59, 46,
+  ]);
+  private readonly kpiAnomalyWave = signal<readonly number[]>([
+    22, 33, 29, 19, 21, 33, 41, 35, 31,
+  ]);
+  private readonly kpiAvailabilityWave = signal<readonly number[]>([
+    22, 31, 27, 19, 29, 41, 58, 49,
+  ]);
+
+  private readonly powerSparkSeries = signal<readonly number[]>([
+    298, 309, 304, 308, 301, 315, 310, 312,
+  ]);
+  private readonly efficiencySparkSeries = signal<readonly number[]>([
+    93.8, 94.5, 94.2, 94.8, 94.3, 95.4, 95.0,
+  ]);
+
+  protected readonly performanceBars = signal<readonly PerformanceBarSample[]>(
+    INITIAL_BAR_HEIGHTS.map((heightPct, idx) => ({
+      id: idx + 1,
+      heightPct,
+      powerKw: roundCoord(265 + (heightPct / 100) * 75),
+      efficiencyPct: roundCoord(92.5 + (heightPct / 100) * 4.2),
+      timestamp: `${String(Math.floor((idx / 30) * 24)).padStart(2, '0')}:00`,
+    })),
+  );
+
+  // Alerts Feed State
+  protected readonly alerts = signal<readonly AlertItem[]>([
+    {
+      id: 'al-1',
+      equipmentId: 'eq-102',
+      equipment: 'Motobomba #102',
+      message: 'Superaquecimento no selo/mancal',
+      time: '10:17',
+      severity: 'critical',
+      acknowledged: false,
+    },
+    {
+      id: 'al-2',
+      equipmentId: 'eq-003',
+      equipment: 'Bomba #03',
+      message: 'Vibração acima do normal',
+      time: '09:45',
+      severity: 'warning',
+      acknowledged: false,
+    },
+    {
+      id: 'al-3',
+      equipmentId: 'eq-007',
+      equipment: 'Motor #07',
+      message: 'Operação normalizada',
+      time: '08:32',
+      severity: 'info',
+      acknowledged: true,
+    },
+  ]);
+
+  constructor() {
+    // Run live timers strictly in the browser after hydration so SSR prerendering never hangs
+    afterNextRender(() => {
+      this.nowDate.set(new Date());
+      const timerId = window.setInterval(() => {
+        const now = new Date();
+        this.nowDate.set(now);
+
+        if (!this.isLiveStreaming()) {
+          this.secondsSinceLastSample.update((s) => s + 1);
+          return;
+        }
+
+        this.tickCounter += 1;
+        if (this.tickCounter % this.updateIntervalSec() === 0) {
+          this.stepLiveSimulation(now);
+          this.secondsSinceLastSample.set(0);
+        } else {
+          this.secondsSinceLastSample.update((s) => s + 1);
+        }
+      }, 1000);
+
+      this.destroyRef.onDestroy(() => {
+        window.clearInterval(timerId);
+      });
+    });
+  }
+
+  // Computed Header Clock & Badge Signals
+  protected readonly formattedClock = computed(() => formatDateTimeParts(this.nowDate()));
+
+  protected readonly unacknowledgedAlertsCount = computed<number>(
+    () => this.alerts().filter((a) => !a.acknowledged).length,
+  );
+
+  protected readonly navItems = computed<readonly NavItem[]>(() => {
+    const unread = this.unacknowledgedAlertsCount();
+    return [
+      { id: 'dashboard', label: 'Dashboard', icon: 'home' },
+      { id: 'equipamentos', label: 'Equipamentos', icon: 'gear' },
+      { id: 'analises', label: 'Análises', icon: 'chart' },
+      { id: 'alertas', label: 'Alertas', icon: 'bell', badge: unread > 0 ? unread : undefined },
+      { id: 'relatorios', label: 'Relatórios', icon: 'doc' },
+      { id: 'configuracoes', label: 'Configurações', icon: 'settings' },
+    ];
+  });
+
+  protected readonly systemStatusLabel = computed<string>(() =>
+    this.isLiveStreaming() ? 'Sistema Online' : 'Tempo Real Pausado',
+  );
+
+  protected readonly liveUpdateText = computed<string>(() => {
+    if (!this.isLiveStreaming()) {
+      return `Pausado (${this.secondsSinceLastSample()}s)`;
+    }
+    const sec = this.secondsSinceLastSample();
+    return sec <= 1 ? 'Atualizado agora' : `Atualizado há ${sec}s`;
+  });
+
+  protected readonly operatorTooltip = computed<string>(
+    () => `${this.operator().fullName} — ${this.operator().roleLabel}`,
+  );
+
+  protected readonly notificationsAriaLabel = computed<string>(
+    () => `Notificações (${this.unacknowledgedAlertsCount()} alertas ativos)`,
+  );
+
+  protected readonly rangeLabel = computed<string>(() => this.rangeLabels[this.selectedRange()]);
+
+  // Search Quick-Matches Dropdown
+  protected readonly quickSearchMatches = computed<readonly EquipmentAsset[]>(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    if (!q) {
+      return [];
+    }
+    return this.fleetAssets()
+      .filter(
+        (asset) =>
+          asset.code.toLowerCase().includes(q) ||
+          asset.name.toLowerCase().includes(q) ||
+          asset.sector.toLowerCase().includes(q),
+      )
+      .slice(0, 5);
+  });
+
+  // Live Computed Fleet Aggregations & KPI Cards
+  protected readonly fleetSummary = computed(() => {
+    const list = this.fleetAssets();
+    const total = list.length;
+    const operational = list.filter((a) => a.health === 'operational').length;
+    const anomaly = list.filter((a) => a.health === 'anomaly').length;
+    const maintenance = list.filter((a) => a.health === 'maintenance').length;
+    const offline = list.filter((a) => a.health === 'offline').length;
+    const avgUptime =
+      total > 0 ? list.reduce((sum, a) => sum + a.uptimePct, 0) / total : 99.2;
+    const totalPowerKw = list.reduce((sum, a) => sum + a.powerKw, 0);
+    const avgEfficiency =
+      total > 0 ? list.reduce((sum, a) => sum + a.efficiencyPct, 0) / total : 95;
+
+    return {
+      total,
+      operational,
+      anomaly,
+      maintenance,
+      offline,
+      avgUptime,
+      totalPowerKw,
+      avgEfficiency,
+    };
+  });
+
+  protected readonly kpiCardsView = computed<readonly KpiCardView[]>(() => {
+    const summary = this.fleetSummary();
+    const cards: readonly KpiCardData[] = [
+      {
+        id: 'kpi-monitored',
+        filterHealth: 'all',
+        value: String(summary.total),
+        labelLines: ['Equipamentos', 'Monitorados'],
+        trendText: '↑ +0.8%',
+        trendTone: 'positive',
+        theme: 'blue',
+        icon: 'factory',
+        iconBoxClass: 'blue',
+        strokeColor: '#4da3ff',
+        gradientId: 'kpiBlueFill',
+        fillTopOpacity: 0.34,
+        series: this.kpiMonitoredWave(),
+      },
+      {
+        id: 'kpi-operational',
+        filterHealth: 'operational',
+        value: String(summary.operational),
+        labelLines: ['Operacionais'],
+        trendText: summary.operational === summary.total ? '↑ +8.3%' : '↑ +0.0%',
+        trendTone: 'positive',
+        theme: 'green',
+        icon: 'check-ring',
+        iconBoxClass: 'green-ring',
+        strokeColor: '#22c55e',
+        gradientId: 'kpiGreenFill',
+        fillTopOpacity: 0.35,
+        series: this.kpiOperationalWave(),
+      },
+      {
+        id: 'kpi-anomaly',
+        filterHealth: 'anomaly',
+        value: String(summary.anomaly),
+        labelLines: ['Com Anomalia'],
+        trendText: summary.anomaly > 0 ? `↑ +${(summary.anomaly * 0.8).toFixed(1)}%` : '▼ 0.0%',
+        trendTone: summary.anomaly > 0 ? 'amber' : 'positive',
+        theme: 'amber',
+        icon: 'alert-triangle',
+        iconBoxClass: 'amber-tri',
+        strokeColor: '#f59e0b',
+        gradientId: 'kpiAmberFill',
+        fillTopOpacity: 0.32,
+        series: this.kpiAnomalyWave(),
+      },
+      {
+        id: 'kpi-availability',
+        filterHealth: 'all',
+        value: `${summary.avgUptime.toFixed(1)}%`,
+        labelLines: ['Disponibilidade'],
+        trendText: '↑ +0.1%',
+        trendTone: 'positive',
+        theme: 'cyan',
+        icon: 'clock-ring',
+        iconBoxClass: 'cyan-ring',
+        strokeColor: '#38bdf8',
+        gradientId: 'kpiCyanFill',
+        fillTopOpacity: 0.34,
+        series: this.kpiAvailabilityWave(),
+      },
+    ];
+
+    return cards.map((card) => {
+      const { linePath, areaPath } = buildSmoothWavePaths(card.series, 260, 40, 11, 6);
+      return { ...card, linePath, areaPath };
+    });
+  });
+
+  // Live Telemetry Charts (Temperatura & Vibração)
+  protected readonly telemetryChartsView = computed<readonly TelemetryChartView[]>(() => {
+    const range = this.selectedRange();
+    const tempAll = this.liveTempSamples();
+    const vibAll = this.liveVibSamples();
+
+    const sliceCount = range === '12h' ? 18 : range === '7d' ? 24 : tempAll.length;
+    const tempWindow = tempAll.slice(-sliceCount);
+    const vibWindow = vibAll.slice(-sliceCount);
+
+    const xLabels =
+      range === '12h'
+        ? ['10h', '12h', '14h', '16h', '18h', this.liveTickLabels()[5] ?? '20h']
+        : range === '7d'
+          ? ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Hoje']
+          : this.liveTickLabels();
+
+    const latestTemp = tempWindow[tempWindow.length - 1]?.value ?? 78.5;
+    const baselineTemp = 76.74;
+    const tempDeltaPct = ((latestTemp - baselineTemp) / baselineTemp) * 100;
+    const tempDeltaSign = tempDeltaPct >= 0 ? '▲ +' : '▼ ';
+
+    const latestVib = vibWindow[vibWindow.length - 1]?.value ?? 4.8;
+    const baselineVib = 4.815;
+    const vibDeltaPct = ((latestVib - baselineVib) / baselineVib) * 100;
+    const vibDeltaSign = vibDeltaPct >= 0 ? '▲ +' : '▼ ';
+
+    const tempChart = buildTelemetryChartView({
+      id: 'telemetry-temp',
+      kind: 'temp',
+      title: 'Temperatura (°C)',
+      ariaLabel: 'Gráfico interativo de Temperatura em tempo real',
+      unit: '°C',
+      yMin: 40,
+      yMax: 100,
+      yTicks: [100, 80, 60, 40],
+      yLabelX: 26,
+      warningThreshold: 83,
+      criticalThreshold: this.tempCriticalLimit(),
+      strokeColor: '#fb923c',
+      areaGradientId: 'tempAreaGrad',
+      areaStartColor: '#f59e0b',
+      areaMidColor: '#f59e0b',
+      glowFilterId: 'orangeLineGlow',
+      dotHaloColor: 'rgba(251, 146, 60, 0.35)',
+      dotFillColor: '#fff7ed',
+      dotStrokeColor: '#f59e0b',
+      currentValue: latestTemp.toFixed(1),
+      deltaText: `${tempDeltaSign}${tempDeltaPct.toFixed(1)}%`,
+      deltaTone: tempDeltaPct <= 0 ? 'green' : 'orange',
+      xLabels,
+      samples: tempWindow,
+    });
+
+    const vibChart = buildTelemetryChartView({
+      id: 'telemetry-vib',
+      kind: 'vib',
+      title: 'Vibração (mm/s)',
+      ariaLabel: 'Gráfico interativo de Vibração em tempo real',
+      unit: 'mm/s',
+      yMin: 0,
+      yMax: 8,
+      yTicks: [8, 6, 4, 2, 0],
+      yLabelX: 24,
+      warningThreshold: 5.2,
+      criticalThreshold: this.vibCriticalLimit(),
+      strokeColor: '#22d3ee',
+      areaGradientId: 'vibAreaGrad',
+      areaStartColor: '#06b6d4',
+      areaMidColor: '#0284c7',
+      glowFilterId: 'cyanLineGlow',
+      dotHaloColor: 'rgba(34, 211, 238, 0.36)',
+      dotFillColor: '#ecfeff',
+      dotStrokeColor: '#06b6d4',
+      currentValue: latestVib.toFixed(1),
+      deltaText: `${vibDeltaSign}${vibDeltaPct.toFixed(1)}%`,
+      deltaTone: vibDeltaPct <= 0 ? 'green' : 'orange',
+      xLabels,
+      samples: vibWindow,
+    });
+
+    return [tempChart, vibChart];
+  });
+
+  // Live Equipment Status Donut Slices & Hover View
+  protected readonly equipmentStatusSlices = computed<readonly EquipmentStatusSlice[]>(() => {
+    const summary = this.fleetSummary();
+    const total = summary.total || 12;
+
+    // Preserve exact 92% / 5% / 3% baseline when 11 operational + 1 anomaly, and react dynamically when fleet changes
+    const isDefaultState =
+      summary.operational === 11 &&
+      summary.anomaly === 1 &&
+      summary.maintenance === 0 &&
+      summary.offline === 0;
+
+    const opPct = isDefaultState ? 92 : Math.round((summary.operational / total) * 100);
+    const maintCount = summary.maintenance + summary.anomaly;
+    const maintPct = isDefaultState
+      ? 5
+      : Math.max(0, Math.min(100 - opPct, Math.round((maintCount / total) * 100)));
+    const offPct = isDefaultState ? 3 : Math.max(0, 100 - opPct - maintPct);
+
+    return [
+      {
+        id: 'status-operational',
+        healthKey: 'operational',
+        label: 'Operacionais',
+        count: summary.operational,
+        percentage: opPct,
+        stroke: 'url(#donutGreenGrad)',
+        dotTone: 'green',
+        hasGlow: true,
+      },
+      {
+        id: 'status-maintenance',
+        healthKey: 'maintenance',
+        label: 'Em Manutenção',
+        count: maintCount,
+        percentage: maintPct,
+        stroke: '#f59e0b',
+        dotTone: 'amber',
+      },
+      {
+        id: 'status-unavailable',
+        healthKey: 'offline',
+        label: 'Indisponíveis',
+        count: summary.offline,
+        percentage: offPct,
+        stroke: '#ef4444',
+        dotTone: 'red',
+      },
+    ];
+  });
+
+  protected readonly donutChartView = computed<DonutChartView>(() =>
+    buildDonutChartView(this.equipmentStatusSlices(), 52, 2.8),
+  );
+
+  protected readonly activeDonutHighlight = computed<DonutArcView | null>(() => {
+    const hoveredId = this.hoveredDonutSliceId();
+    if (!hoveredId) {
+      return null;
+    }
+    return this.donutChartView().arcs.find((a) => a.id === hoveredId) ?? null;
+  });
+
+  // Live Performance Metrics (Potência Atual kW & Eficiência %)
+  protected readonly performanceMetricsView = computed<readonly PerformanceMetricView[]>(() => {
+    const summary = this.fleetSummary();
+    const powerDelta = ((summary.totalPowerKw - 308.3) / 308.3) * 100;
+    const effDelta = summary.avgEfficiency - 94.5;
+
+    const metrics: readonly PerformanceMetricData[] = [
+      {
+        id: 'perf-power',
+        icon: 'bolt',
+        label: 'Potência Atual',
+        value: `${Math.round(summary.totalPowerKw)} kW`,
+        deltaText: `${powerDelta >= 0 ? '↑ +' : '▼ '}${powerDelta.toFixed(1)}%`,
+        deltaTone: 'positive',
+        strokeColor: '#38bdf8',
+        gradientId: 'powerWaveGrad',
+        series: this.powerSparkSeries(),
+      },
+      {
+        id: 'perf-efficiency',
+        icon: 'leaf',
+        label: 'Eficiência',
+        value: `${Math.round(summary.avgEfficiency)}%`,
+        deltaText: `${effDelta >= 0 ? '↑ +' : '▼ '}${effDelta.toFixed(1)}%`,
+        deltaTone: 'positive',
+        strokeColor: '#22c55e',
+        gradientId: 'effWaveGrad',
+        series: this.efficiencySparkSeries(),
+      },
+    ];
+
+    return metrics.map((metric) => {
+      const { linePath, areaPath } = buildSmoothWavePaths(metric.series, 150, 26, 8, 4);
+      return { ...metric, linePath, areaPath };
+    });
+  });
+
+  // Live Anomaly Hero Card & Diagnostics computed from Motor #102 (or active anomalous asset)
+  protected readonly primaryAnomalyAsset = computed<EquipmentAsset>(() => {
+    const list = this.fleetAssets();
+    return (
+      list.find((a) => a.health === 'anomaly') ??
+      list.find((a) => a.id === 'eq-102') ??
+      list[0]
+    );
+  });
+
+  protected readonly pump3dTelemetry = computed<PumpLiveTelemetryInput>(() => {
+    const asset = this.primaryAnomalyAsset();
+    const loadRatio = asset.powerKw / 48.0;
+    const flowRateM3h = roundCoord(184.6 * loadRatio * (asset.efficiencyPct / 89.4));
+    const headPressureBar = roundCoord(6.42 * (0.85 + 0.15 * loadRatio));
+    const rpm = Math.round(2940 + (asset.powerKw - 48.0) * 7);
+
+    return {
+      temperatureC: asset.temperature,
+      vibrationMms: asset.vibration,
+      powerKw: asset.powerKw,
+      efficiencyPct: asset.efficiencyPct,
+      currentAmp: asset.currentAmp,
+      flowRateM3h,
+      headPressureBar,
+      rpm,
+      isAnomaly: asset.health === 'anomaly',
+    };
+  });
+
+  protected readonly pumpTechnicalDatasheet = computed<readonly PumpTechnicalSpecGroup[]>(() => {
+    const t = this.pump3dTelemetry();
+    const asset = this.primaryAnomalyAsset();
+
+    return [
+      {
+        id: 'spec-hyd',
+        category: 'Hidráulica & Processo',
+        items: [
+          { label: 'Modelo / Série', value: 'KSB MegaCPK 100-250' },
+          { label: 'Vazão em Operação', value: `${t.flowRateM3h.toFixed(1)} m³/h (Nom. 190 m³/h)` },
+          {
+            label: 'Pressão / Altura Man.',
+            value: `${t.headPressureBar.toFixed(2)} bar (${(t.headPressureBar * 10.197).toFixed(1)} mca)`,
+          },
+          { label: 'Bocais (DIN EN 1092)', value: 'Sucção DN100 • Recalque DN80 • PN16' },
+        ],
+      },
+      {
+        id: 'spec-mech',
+        category: 'Conjunto Rotativo & Materiais',
+        items: [
+          { label: 'Carcaça Voluta', value: 'Ferro Fundido Nodular GGG-40' },
+          { label: 'Rotor Centrífugo', value: 'Fechado Ø 260 mm • 7 Pás • Inox 316L' },
+          { label: 'Selo Mecânico', value: 'Cartucho SiC / SiC / Viton (API 682)' },
+          {
+            label: 'Temp. Mancal / Selo',
+            value: `${asset.temperature.toFixed(1)} °C (Máx. ${asset.tempLimit.toFixed(0)} °C)`,
+            isAlert: t.isAnomaly,
+          },
+        ],
+      },
+      {
+        id: 'spec-elec',
+        category: 'Motorização & Vibração',
+        items: [
+          { label: 'Motor Acoplado', value: 'WEG W22 IE4 • Carcaça 225S/M • IP66' },
+          { label: 'Potência / Rotação', value: `${t.powerKw.toFixed(1)} kW (65 cv) • ${t.rpm} RPM` },
+          { label: 'Corrente / Rendimento', value: `${t.currentAmp.toFixed(1)} A • ${t.efficiencyPct.toFixed(1)}%` },
+          {
+            label: 'Vibração Global RMS',
+            value: `${t.vibrationMms.toFixed(2)} mm/s (ISO 10816)`,
+            isAlert: t.vibrationMms > 5.0,
+          },
+        ],
+      },
+    ];
+  });
+
+  protected readonly anomalyAlert = computed<AnomalyAlertView>(() => {
+    const asset = this.primaryAnomalyAsset();
+    const isResolved = asset.health !== 'anomaly';
+
+    return {
+      isResolved,
+      title: isResolved ? 'Estabilização Ativa' : 'Anomalia Detectada',
+      equipment: asset.code,
+      severityBadge: isResolved ? 'Em Resfriamento' : 'Alerta Crítico',
+      imageUrl: '/images/motor-anomaly.jpg',
+      imageAlt: `Visualização 3D do ${asset.code}`,
+      description: isResolved
+        ? 'Ventilação auxiliar acionada — temperatura retornando à faixa nominal.'
+        : 'Possível superaquecimento acima do limite operacional.',
+      ctaLabel: 'Ficha Técnica & Inspeção 3D',
+      modalTitle: `Inspeção 3D & Especificações — ${asset.code}`,
+      recommendation: isResolved
+        ? 'Fluxo térmico estabilizado. Você pode reativar a carga nominal ou simular novo teste de estresse térmico.'
+        : 'Recomendação preditiva: acionar resfriamento forçado traseiro e inspecionar rolamento LA.',
+      actionLabel: isResolved ? 'Simular Nova Anomalia' : 'Acionar Resfriamento Forçado',
+      closeAriaLabel: 'Fechar diagnóstico',
+      diagnostics: [
+        {
+          id: 'diag-temp',
+          label: 'Temperatura Carcaça',
+          value: `${asset.temperature.toFixed(1)} °C`,
+          limitNote: `Limite operacional: ${asset.tempLimit.toFixed(1)} °C`,
+          isWarning: asset.temperature > asset.tempLimit,
+        },
+        {
+          id: 'diag-vib',
+          label: 'Vibração Axial',
+          value: `${asset.vibration.toFixed(2)} mm/s`,
+          limitNote: `Faixa nominal: < ${asset.vibLimit.toFixed(1)} mm/s`,
+          isWarning: asset.vibration > asset.vibLimit,
+        },
+        {
+          id: 'diag-curr',
+          label: 'Corrente Fase B',
+          value: `${asset.currentAmp.toFixed(1)} A`,
+          limitNote: `${asset.powerKw.toFixed(1)} kW • Eficiência ${asset.efficiencyPct.toFixed(1)}%`,
+        },
+      ],
+    };
+  });
+
+  // Filtered Views for Alerts & Fleet Sub-Views
+  protected readonly filteredAlerts = computed<readonly AlertItem[]>(() => {
+    const query = this.searchQuery().trim().toLowerCase();
+    const sev = this.alertSeverityFilter();
+
+    return this.alerts().filter((item) => {
+      if (sev !== 'all' && item.severity !== sev) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      return (
+        item.equipment.toLowerCase().includes(query) ||
+        item.message.toLowerCase().includes(query)
+      );
+    });
+  });
+
+  protected readonly dashboardAlertsPreview = computed<readonly AlertItem[]>(() =>
+    this.filteredAlerts().slice(0, 3),
+  );
+
+  protected readonly filteredFleetAssets = computed<readonly EquipmentAsset[]>(() => {
+    const query = this.searchQuery().trim().toLowerCase();
+    const health = this.activeHealthFilter();
+
+    return this.fleetAssets().filter((asset) => {
+      if (health !== 'all' && asset.health !== health) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      return (
+        asset.code.toLowerCase().includes(query) ||
+        asset.name.toLowerCase().includes(query) ||
+        asset.sector.toLowerCase().includes(query)
+      );
+    });
+  });
+
+  // =========================================================================
+  // REAL-TIME PHYSICS & TELEMETRY SIMULATION STEP
+  // =========================================================================
+  protected stepLiveSimulation(timestampDate: Date = new Date()): void {
+    const timeParts = formatDateTimeParts(timestampDate);
+    const scope = this.selectedAssetScope();
+
+    // 1. Update each of the 12 industrial assets with realistic bounded mean-reverting fluctuations
+    const updatedFleet = this.fleetAssets().map((asset) => {
+      const targetTemp =
+        asset.health === 'anomaly'
+          ? 91.5
+          : asset.health === 'maintenance'
+            ? 74.0
+            : 76.8;
+      const tempDrift = (targetTemp - asset.temperature) * 0.22 + (Math.random() - 0.49) * 1.15;
+      const nextTemp = roundCoord(Math.min(97.5, Math.max(62.0, asset.temperature + tempDrift)));
+
+      const targetVib = asset.health === 'anomaly' ? 5.05 : 4.55;
+      const vibDrift = (targetVib - asset.vibration) * 0.25 + (Math.random() - 0.5) * 0.34;
+      const nextVib = roundCoord(Math.min(7.2, Math.max(2.1, asset.vibration + vibDrift)));
+
+      const powerJitter = (Math.random() - 0.5) * 1.6;
+      const nextPower = roundCoord(Math.max(5.0, Math.min(62.0, asset.powerKw + powerJitter)));
+
+      const effJitter = (Math.random() - 0.5) * 0.35;
+      const nextEff = roundCoord(Math.min(98.4, Math.max(86.0, asset.efficiencyPct + effJitter)));
+
+      const currJitter = (Math.random() - 0.5) * 0.9;
+      const nextCurr = roundCoord(Math.max(8.0, asset.currentAmp + currJitter));
+
+      return {
+        ...asset,
+        temperature: nextTemp,
+        vibration: nextVib,
+        powerKw: nextPower,
+        efficiencyPct: nextEff,
+        currentAmp: nextCurr,
+      };
+    });
+
+    this.fleetAssets.set(updatedFleet);
+
+    // 2. Determine next Temperature & Vibration sample (either selected equipment or plant telemetry)
+    const scopedAsset =
+      scope === 'all' ? null : updatedFleet.find((a) => a.id === scope) ?? null;
+
+    const prevTemp =
+      this.liveTempSamples()[this.liveTempSamples().length - 1]?.value ?? 78.5;
+    const nextChartTemp = scopedAsset
+      ? scopedAsset.temperature
+      : roundCoord(
+          Math.min(
+            93.5,
+            Math.max(68.0, prevTemp + (79.0 - prevTemp) * 0.2 + (Math.random() - 0.48) * 1.9),
+          ),
+        );
+
+    const prevVib =
+      this.liveVibSamples()[this.liveVibSamples().length - 1]?.value ?? 4.8;
+    const nextChartVib = scopedAsset
+      ? scopedAsset.vibration
+      : roundCoord(
+          Math.min(
+            6.8,
+            Math.max(2.6, prevVib + (4.8 - prevVib) * 0.22 + (Math.random() - 0.5) * 0.42),
+          ),
+        );
+
+    this.liveTempSamples.update((list) => [
+      ...list.slice(1),
+      { timestamp: timeParts.timeLabel, value: nextChartTemp },
+    ]);
+
+    this.liveVibSamples.update((list) => [
+      ...list.slice(1),
+      { timestamp: timeParts.timeLabel, value: nextChartVib },
+    ]);
+
+    this.liveTickLabels.update((ticks) => [
+      ticks[0],
+      ticks[1],
+      ticks[2],
+      ticks[3],
+      ticks[4],
+      timeParts.shortTime,
+    ]);
+
+    // 3. Update rolling performance sparklines & 30-bar load histogram
+    const totalPower = updatedFleet.reduce((acc, a) => acc + a.powerKw, 0);
+    const avgEff =
+      updatedFleet.reduce((acc, a) => acc + a.efficiencyPct, 0) / updatedFleet.length;
+
+    this.powerSparkSeries.update((s) => [...s.slice(1), roundCoord(totalPower)]);
+    this.efficiencySparkSeries.update((s) => [...s.slice(1), roundCoord(avgEff)]);
+
+    const normalizedBarHeight = Math.round(
+      Math.min(96, Math.max(28, ((totalPower - 275) / 70) * 70 + 25 + (Math.random() - 0.5) * 26)),
+    );
+    this.barSeq += 1;
+    this.performanceBars.update((bars) => [
+      ...bars.slice(1),
+      {
+        id: this.barSeq,
+        heightPct: normalizedBarHeight,
+        powerKw: roundCoord(totalPower),
+        efficiencyPct: roundCoord(avgEff),
+        timestamp: timeParts.timeLabel,
+      },
+    ]);
+
+    // 4. Gently shift KPI sparklines so cards breathe with real telemetry
+    this.kpiMonitoredWave.update((w) => [
+      ...w.slice(1),
+      Math.round(Math.min(62, Math.max(20, (w[w.length - 1] ?? 48) + (Math.random() - 0.48) * 7))),
+    ]);
+    this.kpiOperationalWave.update((w) => [
+      ...w.slice(1),
+      Math.round(Math.min(62, Math.max(20, (w[w.length - 1] ?? 46) + (Math.random() - 0.48) * 6))),
+    ]);
+    this.kpiAnomalyWave.update((w) => [
+      ...w.slice(1),
+      Math.round(Math.min(55, Math.max(16, (w[w.length - 1] ?? 31) + (Math.random() - 0.5) * 6))),
+    ]);
+    this.kpiAvailabilityWave.update((w) => [
+      ...w.slice(1),
+      Math.round(Math.min(62, Math.max(24, (w[w.length - 1] ?? 49) + (Math.random() - 0.48) * 5))),
+    ]);
+
+    // 5. Threshold-driven automatic live alert generation
+    if (nextChartTemp >= this.tempCriticalLimit()) {
+      this.pushAlertIfDistinct({
+        equipmentId: scopedAsset?.id ?? 'eq-102',
+        equipment: scopedAsset?.code ?? 'Motobomba #102',
+        message: `Pico térmico: ${nextChartTemp.toFixed(1)} °C`,
+        time: timeParts.shortTime,
+        severity: 'critical',
+      });
+    } else if (nextChartVib >= this.vibCriticalLimit()) {
+      this.pushAlertIfDistinct({
+        equipmentId: scopedAsset?.id ?? 'eq-003',
+        equipment: scopedAsset?.code ?? 'Bomba #03',
+        message: `Vibração elevada: ${nextChartVib.toFixed(2)} mm/s`,
+        time: timeParts.shortTime,
+        severity: 'warning',
+      });
+    }
+  }
+
+  private pushAlertIfDistinct(candidate: Omit<AlertItem, 'id' | 'acknowledged'>): void {
+    const latest = this.alerts()[0];
+    if (
+      latest &&
+      latest.equipment === candidate.equipment &&
+      latest.severity === candidate.severity &&
+      latest.time === candidate.time
+    ) {
+      return;
+    }
+
+    const newAlert: AlertItem = {
+      ...candidate,
+      id: `al-${Date.now()}-${Math.round(Math.random() * 1000)}`,
+      acknowledged: false,
+    };
+    this.alerts.update((list) => [newAlert, ...list.slice(0, 14)]);
+  }
+
+  // =========================================================================
+  // INTERACTIVE UI HANDLERS
+  // =========================================================================
+  protected selectNav(id: NavTabId): void {
+    this.activeNav.set(id);
+    this.showNotificationsPanel.set(false);
+    this.showOperatorMenu.set(false);
+    this.showPlantMenu.set(false);
+  }
+
+  protected onSearch(event: Event): void {
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+      this.searchQuery.set(target.value);
+    }
+  }
+
+  protected onSearchFocus(): void {
+    this.searchFocused.set(true);
+  }
+
+  protected onSearchBlur(): void {
+    window.setTimeout(() => this.searchFocused.set(false), 160);
+  }
+
+  protected focusAssetFromSearch(asset: EquipmentAsset): void {
+    this.selectedAssetScope.set(asset.id);
+    this.searchQuery.set('');
+    this.searchFocused.set(false);
+    this.activeNav.set('dashboard');
+    this.loadScopedSeriesForAsset(asset);
+  }
+
+  protected onAssetScopeChange(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLSelectElement)) {
+      return;
+    }
+    const assetId = target.value;
+    this.selectedAssetScope.set(assetId);
+
+    if (assetId === 'all') {
+      this.liveTempSamples.set(createInitialSamples(INITIAL_TEMP_VALUES));
+      this.liveVibSamples.set(createInitialSamples(INITIAL_VIB_VALUES));
+      return;
+    }
+
+    const found = this.fleetAssets().find((a) => a.id === assetId);
+    if (found) {
+      this.loadScopedSeriesForAsset(found);
+    }
+  }
+
+  private loadScopedSeriesForAsset(asset: EquipmentAsset): void {
+    const nowParts = formatDateTimeParts(this.nowDate());
+    const tempBase = asset.temperature;
+    const vibBase = asset.vibration;
+
+    const tempSeries: TelemetrySample[] = Array.from({ length: 35 }, (_, idx) => ({
+      timestamp: idx === 34 ? nowParts.timeLabel : `${String(Math.floor((idx / 34) * 20)).padStart(2, '0')}:00`,
+      value: roundCoord(
+        tempBase - 4.5 + Math.sin(idx * 0.45) * 2.4 + (idx / 34) * 4.5,
+      ),
+    }));
+
+    const vibSeries: TelemetrySample[] = Array.from({ length: 35 }, (_, idx) => ({
+      timestamp: idx === 34 ? nowParts.timeLabel : `${String(Math.floor((idx / 34) * 20)).padStart(2, '0')}:00`,
+      value: roundCoord(
+        Math.max(1.4, vibBase - 0.8 + Math.cos(idx * 0.5) * 0.45 + (idx / 34) * 0.8),
+      ),
+    }));
+
+    this.liveTempSamples.set(tempSeries);
+    this.liveVibSamples.set(vibSeries);
+  }
+
+  protected toggleLiveStreaming(): void {
+    this.isLiveStreaming.update((live) => !live);
+  }
+
+  protected setUpdateInterval(seconds: 1 | 2 | 4): void {
+    this.updateIntervalSec.set(seconds);
+  }
+
+  protected onTempLimitInput(event: Event): void {
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+      this.tempCriticalLimit.set(Number(target.value));
+    }
+  }
+
+  protected onVibLimitInput(event: Event): void {
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+      this.vibCriticalLimit.set(Number(target.value));
+    }
+  }
+
+  protected cycleRange(): void {
+    const order: readonly TimeRangeKey[] = ['24h', '12h', '7d'];
+    const nextIndex = (order.indexOf(this.selectedRange()) + 1) % order.length;
+    this.selectedRange.set(order[nextIndex]);
+  }
+
+  protected onKpiClick(filterHealth: EquipmentHealth | 'all'): void {
+    if (filterHealth === 'anomaly') {
+      this.openAnomalyDetails();
+      return;
+    }
+    this.activeHealthFilter.set(filterHealth);
+    this.activeNav.set('equipamentos');
+  }
+
+  // Interactive SVG Chart Mouse Tracking
+  protected onChartMouseMove(event: MouseEvent, chart: TelemetryChartView): void {
+    const target = event.currentTarget;
+    if (!(target instanceof SVGSVGElement)) {
+      return;
+    }
+    const idx = findNearestPointIndex(
+      event.clientX,
+      target.getBoundingClientRect(),
+      chart.points.length,
+    );
+    this.hoveredChartPoints.update((prev) => ({ ...prev, [chart.id]: idx }));
+  }
+
+  protected onChartMouseLeave(chartId: string): void {
+    this.hoveredChartPoints.update((prev) => ({ ...prev, [chartId]: null }));
+  }
+
+  protected getHoveredPoint(chart: TelemetryChartView): SvgSamplePoint | null {
+    const idx = this.hoveredChartPoints()[chart.id];
+    if (idx === null || idx === undefined) {
+      return null;
+    }
+    return chart.points[idx] ?? null;
+  }
+
+  // Interactive Donut & Histogram Hover
+  protected onDonutHover(sliceId: string | null): void {
+    this.hoveredDonutSliceId.set(sliceId);
+  }
+
+  protected onBarHover(sample: PerformanceBarSample | null): void {
+    this.hoveredBarSample.set(sample);
+  }
+
+  // Anomaly Mitigation / Simulation & Alerts Management
+  protected openAnomalyDetails(): void {
+    this.showAnomalyModal.set(true);
+  }
+
+  protected closeAnomalyDetails(): void {
+    this.showAnomalyModal.set(false);
+  }
+
+  protected toggleAnomalyMitigation(): void {
+    const targetAsset = this.primaryAnomalyAsset();
+    const timeStr = this.formattedClock().shortTime;
+
+    if (targetAsset.health === 'anomaly') {
+      // Mitigate overheating: switch to maintenance/cooling & lower temperature
+      this.fleetAssets.update((list) =>
+        list.map((a) =>
+          a.id === targetAsset.id
+            ? { ...a, health: 'operational', temperature: 79.2, vibration: 4.3 }
+            : a,
+        ),
+      );
+      this.alerts.update((list) => [
+        {
+          id: `al-${Date.now()}`,
+          equipmentId: targetAsset.id,
+          equipment: targetAsset.code,
+          message: 'Resfriamento acionado — operação estabilizada',
+          time: timeStr,
+          severity: 'info',
+          acknowledged: false,
+        },
+        ...list.map((item) =>
+          item.equipmentId === targetAsset.id ? { ...item, acknowledged: true } : item,
+        ),
+      ]);
+    } else {
+      // Simulate thermal anomaly test
+      this.fleetAssets.update((list) =>
+        list.map((a) =>
+          a.id === 'eq-102'
+            ? { ...a, health: 'anomaly', temperature: 92.1, vibration: 5.1 }
+            : a,
+        ),
+      );
+      this.alerts.update((list) => [
+        {
+          id: `al-${Date.now()}`,
+          equipmentId: 'eq-102',
+          equipment: 'Motobomba #102',
+          message: 'Superaquecimento crítico no selo/mancal (92.1 °C)',
+          time: timeStr,
+          severity: 'critical',
+          acknowledged: false,
+        },
+        ...list,
+      ]);
+    }
+  }
+
+  protected toggleNotificationsPanel(): void {
+    this.showNotificationsPanel.update((open) => !open);
+    this.showOperatorMenu.set(false);
+    this.showPlantMenu.set(false);
+  }
+
+  protected toggleOperatorMenu(): void {
+    this.showOperatorMenu.update((open) => !open);
+    this.showNotificationsPanel.set(false);
+    this.showPlantMenu.set(false);
+  }
+
+  protected togglePlantMenu(): void {
+    this.showPlantMenu.update((open) => !open);
+    this.showNotificationsPanel.set(false);
+    this.showOperatorMenu.set(false);
+  }
+
+  protected selectPlantUnit(unit: PlantUnitOption): void {
+    this.selectedPlant.set(unit);
+    this.showPlantMenu.set(false);
+  }
+
+  protected selectOperator(profile: OperatorProfile): void {
+    this.operator.set(profile);
+    this.showOperatorMenu.set(false);
+  }
+
+  protected acknowledgeAlert(alertId: string, event?: Event): void {
+    event?.stopPropagation();
+    this.alerts.update((list) =>
+      list.map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a)),
+    );
+  }
+
+  protected acknowledgeAllAlerts(): void {
+    this.alerts.update((list) => list.map((a) => ({ ...a, acknowledged: true })));
+  }
+
+  protected inspectAlertEquipment(alert: AlertItem): void {
+    this.acknowledgeAlert(alert.id);
+    if (alert.equipmentId === 'eq-102') {
+      this.openAnomalyDetails();
+      return;
+    }
+    const found = this.fleetAssets().find((a) => a.id === alert.equipmentId);
+    if (found) {
+      this.selectedAssetScope.set(found.id);
+      this.loadScopedSeriesForAsset(found);
+      this.activeNav.set('dashboard');
+    }
+  }
+
+  protected setHealthFilter(filter: EquipmentHealth | 'all'): void {
+    this.activeHealthFilter.set(filter);
+  }
+
+  protected setAlertSeverityFilter(filter: 'all' | 'critical' | 'warning' | 'info'): void {
+    this.alertSeverityFilter.set(filter);
+  }
+
+  protected exportTelemetryCsv(): void {
+    const header = 'Equipamento,Nome,Setor,Status,Temperatura_C,Vibracao_mms,Potencia_kW,Eficiencia_Pct\n';
+    const rows = this.fleetAssets()
+      .map(
+        (a) =>
+          `"${a.code}","${a.name}","${a.sector}","${a.health}",${a.temperature},${a.vibration},${a.powerKw},${a.efficiencyPct}`,
+      )
+      .join('\n');
+
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `pulso-industrial-telemetria-${Date.now()}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+}

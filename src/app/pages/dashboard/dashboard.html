@@ -1,0 +1,1223 @@
+<div class="dashboard-shell">
+  <!-- TOP TWO-ROW HORIZONTAL NAVIGATION BAR (MERCADO LIVRE LAYOUT + PULSO INDUSTRIAL THEME) -->
+  <header class="pulso-navbar" [attr.aria-label]="brand().ariaLabel">
+    <div class="navbar-inner">
+      <!-- ROW 1: LOGO | WIDE CENTER SEARCH BAR | PROMO CAPSULE + SYSTEM STATUS -->
+      <div class="navbar-row navbar-row-top">
+        <!-- Top-Left: Pulso Industrial Brand -->
+        <button type="button" class="brand-btn" (click)="selectNav('dashboard')">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 48 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <filter id="pulseGlow" x="-35%" y="-35%" width="170%" height="170%">
+                  <feGaussianBlur stdDeviation="2.4" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <linearGradient id="pulseGrad" x1="0" y1="0" x2="48" y2="0" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ff7b1c" />
+                  <stop offset="50%" stop-color="#ffa133" />
+                  <stop offset="100%" stop-color="#ff7b1c" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M2 19H9.5L12.5 14.5L16 23.5L21 4.5L26.2 31.5L31 12.5L34.5 21.5L37.5 19H46"
+                stroke="url(#pulseGrad)"
+                stroke-width="2.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                filter="url(#pulseGlow)"
+              />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span>{{ brand().firstLine }}</span>
+            <span>{{ brand().secondLine }}</span>
+          </span>
+        </button>
+
+        <!-- Top-Center: Wide Search Input with Right Divider & Search Icon Button -->
+        <div class="search-wrap">
+          <label class="search-box" [attr.aria-label]="sectionTitles.searchAriaLabel">
+            <input
+              type="search"
+              [placeholder]="sectionTitles.searchPlaceholder"
+              [value]="searchQuery()"
+              (input)="onSearch($event)"
+              (focus)="onSearchFocus()"
+              (blur)="onSearchBlur()"
+            />
+            <span class="search-btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="7" />
+                <path stroke-linecap="round" d="M20 20l-3.8-3.8" />
+              </svg>
+            </span>
+          </label>
+
+          @if (searchFocused() && quickSearchMatches().length > 0) {
+            <ul class="search-suggestions" role="listbox">
+              @for (item of quickSearchMatches(); track item.id) {
+                <li>
+                  <button type="button" (mousedown)="focusAssetFromSearch(item)">
+                    <span class="sug-left">
+                      <span class="sug-dot" [class]="item.health"></span>
+                      <strong>{{ item.code }}</strong>
+                      <small>{{ item.name }}</small>
+                    </span>
+                    <span class="sug-metrics">
+                      {{ item.temperature.toFixed(1) }} °C • {{ item.vibration.toFixed(1) }} mm/s
+                    </span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+
+        <!-- Top-Right: Industrial Promo Capsule Banner + Live Online Toggle -->
+        <div class="promo-capsule">
+          <img [src]="promoCard().imageUrl" [alt]="promoCard().imageAlt" class="promo-capsule-bg" />
+          <div class="promo-capsule-overlay"></div>
+
+          <span class="promo-tag-pill">4.0</span>
+
+          <div class="promo-capsule-copy">
+            <strong>{{ promoCard().title }}</strong>
+            <span>{{ promoCard().subtitleLines[0] }} {{ promoCard().subtitleLines[1] }}</span>
+          </div>
+
+          <button
+            type="button"
+            class="capsule-status-cta"
+            (click)="toggleLiveStreaming()"
+            title="Clique para pausar ou retomar a telemetria ao vivo"
+          >
+            <span class="status-dot" [class.online]="isLiveStreaming()" [class.paused]="!isLiveStreaming()"></span>
+            <span>{{ systemStatusLabel() }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ROW 2: PLANT LOCATION PIN | HORIZONTAL NAVIGATION LINKS | CLOCK + OPERATOR + NOTIFICATIONS -->
+      <div class="navbar-row navbar-row-bottom">
+        <!-- Bottom-Left: Active Industrial Plant / Unit Selector -->
+        <div class="plant-pin-wrap">
+          <button type="button" class="plant-pin-btn" (click)="togglePlantMenu()">
+            <svg class="pin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"
+              />
+              <circle cx="12" cy="9.5" r="2.4" />
+            </svg>
+            <span class="plant-pin-lines">
+              <small>{{ selectedPlant().label }}</small>
+              <strong>{{ selectedPlant().cityState }}</strong>
+            </span>
+          </button>
+
+          @if (showPlantMenu()) {
+            <div class="nav-dropdown-menu left-aligned" role="menu">
+              @for (unit of plantUnits; track unit.id) {
+                <button
+                  type="button"
+                  class="operator-menu-item"
+                  [class.selected]="selectedPlant().id === unit.id"
+                  (click)="selectPlantUnit(unit)"
+                >
+                  <span class="op-mini-info">
+                    <strong>{{ unit.cityState }}</strong>
+                    <small>{{ unit.label }}</small>
+                  </span>
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Bottom-Center: Horizontal Navigation Items (Pulso Industrial Theme) -->
+        <nav class="horizontal-nav" aria-label="Navegação do painel">
+          @for (item of navItems(); track item.id) {
+            <button
+              type="button"
+              class="nav-item"
+              [class.active]="activeNav() === item.id"
+              (click)="selectNav(item.id)"
+            >
+              @if (item.id === 'analises' && isLiveStreaming()) {
+                <span class="nav-floating-tag">AO VIVO</span>
+              }
+              <span class="nav-icon" aria-hidden="true">
+                @switch (item.icon) {
+                  @case ('home') {
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M12 3.2L3 10.6V20a1 1 0 0 0 1 1h5.5v-6h5v6H20a1 1 0 0 0 1-1v-9.4l-9-7.4z" />
+                    </svg>
+                  }
+                  @case ('gear') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                      <circle cx="12" cy="12" r="3.2" />
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                      />
+                    </svg>
+                  }
+                  @case ('chart') {
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                      <rect x="4" y="12" width="3.6" height="8" rx="1" />
+                      <rect x="10.2" y="6" width="3.6" height="14" rx="1" />
+                      <rect x="16.4" y="9.5" width="3.6" height="10.5" rx="1" />
+                    </svg>
+                  }
+                  @case ('bell') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M18 8a6 6 0 1 0-12 0c0 7-3 8.5-3 8.5h18S18 15 18 8"
+                      />
+                      <path stroke-linecap="round" d="M13.73 20a2 2 0 0 1-3.46 0" />
+                    </svg>
+                  }
+                  @case ('doc') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7l-5-5z"
+                      />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M14 2v5h5M9 13h6M9 17h6M9 9h2" />
+                    </svg>
+                  }
+                  @case ('settings') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                      <circle cx="12" cy="12" r="3.2" />
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                      />
+                    </svg>
+                  }
+                }
+              </span>
+              <span class="nav-label">{{ item.label }}</span>
+              @if (item.badge) {
+                <span class="nav-badge">{{ item.badge }}</span>
+              }
+            </button>
+          }
+        </nav>
+
+        <!-- Bottom-Right: Live Clock, Operator Role Selector, Initials & Bell Icon -->
+        <div class="navbar-right-actions">
+          <div class="datetime-chip" title="Relógio sincronizado em tempo real">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3.5" y="4.5" width="17" height="16" rx="2.5" />
+              <path stroke-linecap="round" d="M8 2.8v3.4M16 2.8v3.4M3.5 9.5h17" />
+            </svg>
+            <span>{{ formattedClock().dateLabel }}</span>
+            <span class="time-part">{{ formattedClock().timeLabel }}</span>
+          </div>
+
+          <div class="operator-dropdown-wrap">
+            <button type="button" class="operator-pill" (click)="toggleOperatorMenu()">
+              <span class="operator-avatar" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="12" cy="8.5" r="3.8" />
+                  <path d="M5.2 19.2c0-3.3 3-5.7 6.8-5.7s6.8 2.4 6.8 5.7" />
+                </svg>
+              </span>
+              <span class="operator-name">{{ operator().roleLabel }}</span>
+              <svg class="operator-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 8l4 4 4-4" />
+              </svg>
+            </button>
+
+            @if (showOperatorMenu()) {
+              <div class="nav-dropdown-menu right-aligned" role="menu">
+                @for (prof of operatorProfiles; track prof.id) {
+                  <button
+                    type="button"
+                    class="operator-menu-item"
+                    [class.selected]="operator().id === prof.id"
+                    (click)="selectOperator(prof)"
+                  >
+                    <span class="op-mini-initials">{{ prof.initials }}</span>
+                    <span class="op-mini-info">
+                      <strong>{{ prof.fullName }}</strong>
+                      <small>{{ prof.roleLabel }}</small>
+                    </span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+
+          <button
+            type="button"
+            class="user-initials"
+            [title]="operatorTooltip()"
+            (click)="toggleOperatorMenu()"
+          >
+            {{ operator().initials }}
+          </button>
+
+          <div class="notif-wrap">
+            <button
+              type="button"
+              class="notif-btn"
+              [attr.aria-label]="notificationsAriaLabel()"
+              (click)="toggleNotificationsPanel()"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M18 8a6 6 0 1 0-12 0c0 7-3 8.5-3 8.5h18S18 15 18 8"
+                />
+                <path stroke-linecap="round" d="M13.73 20a2 2 0 0 1-3.46 0" />
+              </svg>
+              @if (unacknowledgedAlertsCount() > 0) {
+                <span class="notif-badge">{{ unacknowledgedAlertsCount() }}</span>
+              }
+            </button>
+
+            @if (showNotificationsPanel()) {
+              <div class="notif-popover" role="dialog" aria-label="Central de notificações">
+                <div class="notif-popover-head">
+                  <strong>Notificações em Tempo Real</strong>
+                  @if (unacknowledgedAlertsCount() > 0) {
+                    <button type="button" (click)="acknowledgeAllAlerts()">Marcar lidas</button>
+                  }
+                </div>
+                <ul class="notif-popover-list">
+                  @for (al of alerts().slice(0, 5); track al.id) {
+                    <li [class.unread]="!al.acknowledged" (click)="inspectAlertEquipment(al)">
+                      <div class="notif-row-top">
+                        <strong>{{ al.equipment }}</strong>
+                        <time>{{ al.time }}</time>
+                      </div>
+                      <p>{{ al.message }}</p>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <div class="main-area">
+    <div class="ambient-backdrop" aria-hidden="true"></div>
+
+    <!-- ==========================================
+         PRIMARY VIEW: HOME DASHBOARD
+         ========================================== -->
+    @if (activeNav() === 'dashboard') {
+      <!-- KPI SUMMARY CARDS -->
+      <section class="kpi-grid" [attr.aria-label]="sectionTitles.kpisAriaLabel">
+        @for (kpi of kpiCardsView(); track kpi.id) {
+          <article
+            class="kpi-card clickable"
+            [class]="'kpi-card clickable kpi-' + kpi.theme"
+            (click)="onKpiClick(kpi.filterHealth)"
+            title="Clique para inspecionar estes ativos"
+          >
+            <div class="kpi-top">
+              <div class="kpi-left">
+                <div class="kpi-icon-box" [class]="'kpi-icon-box ' + kpi.iconBoxClass">
+                  @switch (kpi.icon) {
+                    @case ('factory') {
+                      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M4 26V13l6 3.5V13l6 3.5V9h7v17H4z"
+                        />
+                        <path stroke-linecap="round" d="M8 21h2M13 21h2M18.5 13.5h2M18.5 17.5h2" />
+                        <circle cx="24.5" cy="22.5" r="3.2" fill="#0e1c31" stroke="currentColor" stroke-width="1.7" />
+                        <circle cx="24.5" cy="22.5" r="1" fill="currentColor" stroke="none" />
+                      </svg>
+                    }
+                    @case ('check-ring') {
+                      <svg viewBox="0 0 36 36" fill="none">
+                        <circle cx="18" cy="18" r="15.5" stroke="rgba(34,197,94,0.22)" stroke-width="2" />
+                        <circle cx="18" cy="18" r="12" stroke="#22c55e" stroke-width="2.4" />
+                        <path
+                          d="M13 18.3L16.4 21.7L23.5 14.6"
+                          stroke="#22c55e"
+                          stroke-width="2.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    }
+                    @case ('alert-triangle') {
+                      <svg viewBox="0 0 36 34" fill="none">
+                        <path
+                          d="M15.4 3.8C16.6 1.7 19.4 1.7 20.6 3.8L33.2 26.2C34.4 28.3 32.9 30.9 30.6 30.9H5.4C3.1 30.9 1.6 28.3 2.8 26.2L15.4 3.8Z"
+                          fill="#f59e0b"
+                        />
+                        <path d="M18 11.5V19.5" stroke="#101826" stroke-width="2.8" stroke-linecap="round" />
+                        <circle cx="18" cy="24.6" r="1.65" fill="#101826" />
+                      </svg>
+                    }
+                    @case ('clock-ring') {
+                      <svg viewBox="0 0 36 36" fill="none">
+                        <circle cx="18" cy="18" r="15.5" stroke="rgba(77,163,255,0.2)" stroke-width="2" />
+                        <circle cx="18" cy="18" r="12" stroke="#4da3ff" stroke-width="2.3" />
+                        <path
+                          d="M18 11.5V18.2L22.6 20.8"
+                          stroke="#4da3ff"
+                          stroke-width="2.3"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    }
+                  }
+                </div>
+
+                <div class="kpi-meta">
+                  <div class="kpi-value">{{ kpi.value }}</div>
+                  <div class="kpi-label" [class.single]="kpi.labelLines.length === 1">
+                    @for (line of kpi.labelLines; track line; let isLast = $last) {
+                      {{ line }}@if (!isLast) {<br />}
+                    }
+                  </div>
+                </div>
+              </div>
+              <span class="kpi-trend" [class]="'kpi-trend ' + kpi.trendTone">{{ kpi.trendText }}</span>
+            </div>
+
+            <svg class="kpi-sparkline" viewBox="0 0 260 40" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient [attr.id]="kpi.gradientId" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" [attr.stop-color]="kpi.strokeColor" [attr.stop-opacity]="kpi.fillTopOpacity" />
+                  <stop offset="100%" [attr.stop-color]="kpi.strokeColor" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <path [attr.d]="kpi.areaPath" [attr.fill]="'url(#' + kpi.gradientId + ')'" />
+              <path
+                [attr.d]="kpi.linePath"
+                fill="none"
+                [attr.stroke]="kpi.strokeColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+              />
+            </svg>
+          </article>
+        }
+      </section>
+
+      <!-- MAIN BENTO GRID -->
+      <section class="bento-grid">
+        <!-- LEFT COLUMN -->
+        <div class="bento-left">
+          <!-- REAL-TIME MONITORING -->
+          <article class="panel realtime-panel">
+            <header class="panel-header">
+              <div class="panel-title">
+                <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M14 14.76V5.5a2.5 2.5 0 0 0-5 0v9.26a4.5 4.5 0 1 0 5 0z"
+                  />
+                  <circle cx="11.5" cy="17.5" r="1.6" fill="currentColor" stroke="none" />
+                  <path stroke-linecap="round" d="M16.5 6h2M16.5 9.5h3M16.5 13h2" />
+                </svg>
+                <h2>{{ sectionTitles.realtimeTitle }}</h2>
+              </div>
+
+              <div class="panel-actions">
+                <select
+                  class="asset-scope-select"
+                  [value]="selectedAssetScope()"
+                  (change)="onAssetScopeChange($event)"
+                  aria-label="Selecionar ativo monitorado"
+                >
+                  <option value="all">Planta Geral (12)</option>
+                  @for (asset of fleetAssets(); track asset.id) {
+                    <option [value]="asset.id">{{ asset.code }}</option>
+                  }
+                </select>
+
+                <button
+                  type="button"
+                  class="live-indicator-btn"
+                  (click)="toggleLiveStreaming()"
+                  title="Clique para pausar/retomar atualizações"
+                >
+                  <span class="status-dot" [class.online]="isLiveStreaming()" [class.paused]="!isLiveStreaming()"></span>
+                  <span>{{ liveUpdateText() }}</span>
+                </button>
+
+                <button type="button" class="range-dropdown" (click)="cycleRange()">
+                  <span>{{ rangeLabel() }}</span>
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 8l4 4 4-4" />
+                  </svg>
+                </button>
+              </div>
+            </header>
+
+            <div class="charts-row">
+              @for (chart of telemetryChartsView(); track chart.id) {
+                @let hoveredPt = getHoveredPoint(chart);
+                <div class="telemetry-card">
+                  <div class="telemetry-head">
+                    <div class="telemetry-icon" [class]="'telemetry-icon ' + chart.kind">
+                      @if (chart.kind === 'temp') {
+                        <svg viewBox="0 0 28 36" fill="none" stroke="currentColor" stroke-width="2">
+                          <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M16.5 21.2V7a3.5 3.5 0 0 0-7 0v14.2a6 6 0 1 0 7 0z"
+                          />
+                          <circle cx="13" cy="26" r="2.6" fill="currentColor" stroke="none" />
+                          <path stroke-linecap="round" d="M13 13v11" />
+                          <path stroke-linecap="round" stroke-width="1.6" d="M19.5 8h2.5M19.5 12.5h3.5M19.5 17h2.5" />
+                        </svg>
+                      } @else {
+                        <svg viewBox="0 0 36 32" fill="none">
+                          <path
+                            d="M2 16H8L11 10L14.5 23L18.5 5L22.5 27L26 12L29 18L31 16H34"
+                            stroke="#22d3ee"
+                            stroke-width="2.3"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      }
+                    </div>
+                    <div class="telemetry-info">
+                      <span class="telemetry-title">{{ chart.title }}</span>
+                      <div class="telemetry-reading">
+                        <span class="reading-main">
+                          {{ hoveredPt ? hoveredPt.value.toFixed(1) : chart.currentValue }}
+                          <small>{{ chart.unit }}</small>
+                        </span>
+                        <span class="reading-delta" [class]="'reading-delta ' + chart.deltaTone">
+                          {{ chart.deltaText }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="chart-interactive-stage">
+                    @if (hoveredPt) {
+                      <div
+                        class="chart-tooltip"
+                        [style.left.%]="hoveredPt.tooltipLeftPct"
+                        [style.top.%]="hoveredPt.tooltipTopPct"
+                      >
+                        <div class="tt-row">
+                          <span class="tt-time">{{ hoveredPt.timestamp }}</span>
+                          <span class="tt-badge" [class]="hoveredPt.statusTone">{{ hoveredPt.statusLabel }}</span>
+                        </div>
+                        <strong class="tt-val">{{ hoveredPt.formattedValue }}</strong>
+                      </div>
+                    }
+
+                    <svg
+                      class="telemetry-svg interactive-svg"
+                      viewBox="0 0 360 156"
+                      [attr.aria-label]="chart.ariaLabel"
+                      (mousemove)="onChartMouseMove($event, chart)"
+                      (mouseleave)="onChartMouseLeave(chart.id)"
+                    >
+                      <defs>
+                        <linearGradient [attr.id]="chart.areaGradientId" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" [attr.stop-color]="chart.areaStartColor" stop-opacity="0.33" />
+                          <stop offset="75%" [attr.stop-color]="chart.areaMidColor" stop-opacity="0.07" />
+                          <stop offset="100%" [attr.stop-color]="chart.areaMidColor" stop-opacity="0" />
+                        </linearGradient>
+                        <filter [attr.id]="chart.glowFilterId" x="-20%" y="-20%" width="140%" height="140%">
+                          <feGaussianBlur stdDeviation="2.2" result="blur" />
+                          <feMerge>
+                            <feMergeNode in="blur" />
+                            <feMergeNode in="SourceGraphic" />
+                          </feMerge>
+                        </filter>
+                      </defs>
+
+                      <g class="chart-grid">
+                        @for (hline of chart.horizontalGridLines; track hline.y1) {
+                          <line
+                            [attr.x1]="hline.x1"
+                            [attr.y1]="hline.y1"
+                            [attr.x2]="hline.x2"
+                            [attr.y2]="hline.y2"
+                          />
+                        }
+                        @for (vline of chart.verticalGridLines; track vline.x1) {
+                          <line
+                            [attr.x1]="vline.x1"
+                            [attr.y1]="vline.y1"
+                            [attr.x2]="vline.x2"
+                            [attr.y2]="vline.y2"
+                          />
+                        }
+                      </g>
+
+                      <g class="axis-labels y-labels">
+                        @for (ylabel of chart.yAxisLabels; track ylabel.text) {
+                          <text [attr.x]="ylabel.x" [attr.y]="ylabel.y">{{ ylabel.text }}</text>
+                        }
+                      </g>
+
+                      <g class="axis-labels x-labels">
+                        @for (xlabel of chart.xAxisLabels; track $index) {
+                          <text [attr.x]="xlabel.x" [attr.y]="xlabel.y">{{ xlabel.text }}</text>
+                        }
+                      </g>
+
+                      <path [attr.d]="chart.areaPath" [attr.fill]="'url(#' + chart.areaGradientId + ')'" />
+                      <path
+                        [attr.d]="chart.linePath"
+                        fill="none"
+                        [attr.stroke]="chart.strokeColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        [attr.filter]="'url(#' + chart.glowFilterId + ')'"
+                      />
+
+                      <!-- Interactive Hover Crosshair & Marker -->
+                      @if (hoveredPt) {
+                        <line
+                          [attr.x1]="hoveredPt.x"
+                          y1="16"
+                          [attr.x2]="hoveredPt.x"
+                          y2="124"
+                          stroke="rgba(226, 238, 255, 0.45)"
+                          stroke-width="1.2"
+                          stroke-dasharray="3 3"
+                        />
+                        <circle
+                          [attr.cx]="hoveredPt.x"
+                          [attr.cy]="hoveredPt.y"
+                          r="7"
+                          [attr.fill]="chart.dotHaloColor"
+                        />
+                        <circle
+                          [attr.cx]="hoveredPt.x"
+                          [attr.cy]="hoveredPt.y"
+                          r="3.8"
+                          fill="#ffffff"
+                          [attr.stroke]="chart.strokeColor"
+                          stroke-width="2"
+                        />
+                      }
+
+                      <!-- Live End Dot -->
+                      <circle
+                        [attr.cx]="chart.endPoint.x"
+                        [attr.cy]="chart.endPoint.y"
+                        r="6"
+                        [attr.fill]="chart.dotHaloColor"
+                        class="live-pulse-ring"
+                      />
+                      <circle
+                        [attr.cx]="chart.endPoint.x"
+                        [attr.cy]="chart.endPoint.y"
+                        r="3.2"
+                        [attr.fill]="chart.dotFillColor"
+                        [attr.stroke]="chart.dotStrokeColor"
+                        stroke-width="1.6"
+                      />
+
+                      <!-- Transparent overlay rect for smooth full-area mouse tracking -->
+                      <rect x="30" y="12" width="322" height="118" fill="transparent" />
+                    </svg>
+                  </div>
+                </div>
+              }
+            </div>
+          </article>
+
+          <!-- LOWER ROW OF LEFT COLUMN -->
+          <div class="bento-left-bottom">
+            <!-- EQUIPMENT STATUS DONUT -->
+            <article class="panel status-panel">
+              <header class="panel-header compact">
+                <div class="panel-title">
+                  <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="8.5"
+                      stroke-dasharray="33 4 8 4"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <h2>{{ sectionTitles.equipmentStatusTitle }}</h2>
+                </div>
+              </header>
+
+              <div class="status-body">
+                @let activeDonut = activeDonutHighlight();
+                <div class="donut-wrap">
+                  <svg viewBox="0 0 140 140" class="donut-svg" [attr.aria-label]="donutChartView().ariaLabel">
+                    <defs>
+                      <linearGradient id="donutGreenGrad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#25e27a" />
+                        <stop offset="100%" stop-color="#0ea958" />
+                      </linearGradient>
+                      <filter id="donutGlow" x="-25%" y="-25%" width="150%" height="150%">
+                        <feGaussianBlur stdDeviation="2.8" result="blur" />
+                        <feMerge>
+                          <feMergeNode in="blur" />
+                          <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                      </filter>
+                    </defs>
+
+                    <circle
+                      cx="70"
+                      cy="70"
+                      [attr.r]="donutChartView().radius"
+                      fill="none"
+                      stroke="rgba(8, 16, 28, 0.9)"
+                      stroke-width="15.5"
+                    />
+                    <circle
+                      cx="70"
+                      cy="70"
+                      r="43"
+                      fill="rgba(20, 201, 104, 0.04)"
+                      stroke="rgba(34, 197, 94, 0.14)"
+                      stroke-width="1"
+                    />
+
+                    @for (arc of donutChartView().arcs; track arc.id) {
+                      <circle
+                        cx="70"
+                        cy="70"
+                        [attr.r]="donutChartView().radius"
+                        fill="none"
+                        [attr.stroke]="arc.stroke"
+                        [attr.stroke-width]="hoveredDonutSliceId() === arc.id ? 16.5 : 13.5"
+                        [attr.stroke-dasharray]="arc.dashArray"
+                        [attr.stroke-dashoffset]="arc.dashOffset"
+                        transform="rotate(-90 70 70)"
+                        [attr.filter]="arc.hasGlow || hoveredDonutSliceId() === arc.id ? 'url(#donutGlow)' : null"
+                        class="donut-arc"
+                        (mouseenter)="onDonutHover(arc.id)"
+                        (mouseleave)="onDonutHover(null)"
+                      />
+                    }
+                  </svg>
+                  <div class="donut-center">
+                    @if (activeDonut) {
+                      <strong>{{ activeDonut.percentage }}%</strong>
+                      <small>{{ activeDonut.count }} ativos</small>
+                    } @else {
+                      <span>{{ donutChartView().centerPercentageText }}</span>
+                    }
+                  </div>
+                </div>
+
+                <ul class="status-legend">
+                  @for (slice of equipmentStatusSlices(); track slice.id) {
+                    <li
+                      class="legend-item"
+                      [class.active]="hoveredDonutSliceId() === slice.id"
+                      (mouseenter)="onDonutHover(slice.id)"
+                      (mouseleave)="onDonutHover(null)"
+                      (click)="onKpiClick(slice.healthKey)"
+                    >
+                      <span class="legend-left">
+                        <span class="legend-dot" [class]="'legend-dot ' + slice.dotTone"></span>
+                        {{ slice.label }}
+                      </span>
+                      <strong>{{ slice.percentage }}%</strong>
+                    </li>
+                  }
+                </ul>
+              </div>
+            </article>
+
+            <!-- PERFORMANCE SUMMARY -->
+            <article class="panel performance-panel">
+              <header class="panel-header compact">
+                <div class="panel-title">
+                  <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <path stroke-linecap="round" d="M4 20h16M7 20V11M12 20V6M17 20v-7" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l5-4 6 3" opacity="0.65" />
+                  </svg>
+                  <h2>{{ sectionTitles.performanceTitle }}</h2>
+                </div>
+
+                @if (hoveredBarSample(); as barInfo) {
+                  <span class="bar-hover-readout">
+                    {{ barInfo.powerKw.toFixed(0) }} kW • {{ barInfo.efficiencyPct.toFixed(1) }}% ({{ barInfo.timestamp }})
+                  </span>
+                }
+              </header>
+
+              <div class="perf-metrics">
+                @for (metric of performanceMetricsView(); track metric.id) {
+                  <div class="perf-col">
+                    <div class="perf-metric-top">
+                      <span class="perf-icon" [class]="'perf-icon ' + metric.icon" aria-hidden="true">
+                        @if (metric.icon === 'bolt') {
+                          <svg viewBox="0 0 24 28" fill="currentColor">
+                            <path d="M13.8 1.5L3.5 15.2h7.3L9.6 26.5l10.9-14.2h-7.4l0.7-10.8z" />
+                          </svg>
+                        } @else {
+                          <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path
+                              d="M19.8 4.2C14.2 4 8.5 6.4 6.2 11.4c-1.3 2.8-.9 5.7.5 7.6 2.8-4.2 6.4-6.9 10.7-8.4-3.7 2.4-6.8 5.4-9.1 9.2 2.2.8 5.2.7 7.8-1.1 3.7-2.6 4.4-8.8 3.7-14.5z"
+                            />
+                          </svg>
+                        }
+                      </span>
+                      <div class="perf-metric-copy">
+                        <span class="perf-label">{{ metric.label }}</span>
+                        <strong class="perf-val">{{ metric.value }}</strong>
+                        <span class="perf-delta">{{ metric.deltaText }}</span>
+                      </div>
+                    </div>
+
+                    <svg class="perf-mini-wave" viewBox="0 0 150 26" preserveAspectRatio="none" aria-hidden="true">
+                      <defs>
+                        <linearGradient [attr.id]="metric.gradientId" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" [attr.stop-color]="metric.strokeColor" stop-opacity="0.32" />
+                          <stop offset="100%" [attr.stop-color]="metric.strokeColor" stop-opacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <path [attr.d]="metric.areaPath" [attr.fill]="'url(#' + metric.gradientId + ')'" />
+                      <path
+                        [attr.d]="metric.linePath"
+                        fill="none"
+                        [attr.stroke]="metric.strokeColor"
+                        stroke-width="1.6"
+                      />
+                    </svg>
+                  </div>
+                }
+              </div>
+
+              <div class="perf-bars" role="img" aria-label="Histograma de carga em tempo real">
+                @for (bar of performanceBars(); track bar.id) {
+                  <div
+                    class="perf-bar-track"
+                    [class.hovered]="hoveredBarSample()?.id === bar.id"
+                    (mouseenter)="onBarHover(bar)"
+                    (mouseleave)="onBarHover(null)"
+                  >
+                    <span class="perf-bar-fill" [style.height.%]="bar.heightPct"></span>
+                  </div>
+                }
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div class="bento-right">
+          <!-- ANOMALY DETECTED HERO CARD -->
+          <article class="anomaly-card" [class.resolved]="anomalyAlert().isResolved">
+            <header class="anomaly-header">
+              <div class="anomaly-heading-left">
+                <div class="anomaly-tri-icon" aria-hidden="true">
+                  @if (anomalyAlert().isResolved) {
+                    <svg viewBox="0 0 40 40" fill="none">
+                      <circle cx="20" cy="20" r="17" fill="rgba(34, 197, 94, 0.22)" stroke="#22c55e" stroke-width="2.5" />
+                      <path d="M13 20.5L17.8 25.2L27.5 15.5" stroke="#22c55e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  } @else {
+                    <svg viewBox="0 0 42 38" fill="none">
+                      <path
+                        d="M18.1 3.9C19.4 1.6 22.6 1.6 23.9 3.9L38.8 29.9C40.1 32.2 38.5 35 35.9 35H6.1C3.5 35 1.9 32.2 3.2 29.9L18.1 3.9Z"
+                        fill="#f59e0b"
+                      />
+                      <path d="M21 13V22" stroke="#18120a" stroke-width="3.2" stroke-linecap="round" />
+                      <circle cx="21" cy="28" r="1.9" fill="#18120a" />
+                    </svg>
+                  }
+                </div>
+                <div class="anomaly-titles">
+                  <h2>{{ anomalyAlert().title }}</h2>
+                  <p>{{ anomalyAlert().equipment }}</p>
+                </div>
+              </div>
+
+              <span class="critical-pill" [class.stabilized]="anomalyAlert().isResolved">
+                <span class="pill-dot"></span>
+                {{ anomalyAlert().severityBadge }}
+                <span class="pill-dot"></span>
+              </span>
+            </header>
+
+            <div class="anomaly-3d-wrapper">
+              <app-pump-3d-viewer [telemetry]="pump3dTelemetry()" />
+            </div>
+
+            <div class="anomaly-footer">
+              <p class="anomaly-desc">{{ anomalyAlert().description }}</p>
+              <button type="button" class="anomaly-cta" (click)="openAnomalyDetails()">
+                <span>{{ anomalyAlert().ctaLabel }}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- LATEST ALERTS -->
+          <article class="panel alerts-panel">
+            <header class="panel-header compact">
+              <div class="panel-title">
+                <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                  <rect x="4" y="3.5" width="16" height="17" rx="2.5" />
+                  <path stroke-linecap="round" d="M8.5 3.5v2h7v-2M12 9.5v4" />
+                  <circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                <h2>{{ sectionTitles.latestAlertsTitle }}</h2>
+              </div>
+
+              <button type="button" class="view-all-link" (click)="selectNav('alertas')">
+                {{ sectionTitles.viewAllAlertsLabel }} <span aria-hidden="true">→</span>
+              </button>
+            </header>
+
+            <ul class="alerts-list">
+              @for (alert of dashboardAlertsPreview(); track alert.id) {
+                <li
+                  class="alert-row interactive-row"
+                  [class.unread]="!alert.acknowledged"
+                  (click)="inspectAlertEquipment(alert)"
+                  title="Clique para inspecionar este equipamento"
+                >
+                  <span class="alert-icon" [class]="alert.severity" aria-hidden="true">
+                    @switch (alert.severity) {
+                      @case ('critical') {
+                        <svg viewBox="0 0 20 20" fill="none">
+                          <circle cx="10" cy="10" r="8.5" fill="#ef4444" />
+                          <path d="M10 5.8V11" stroke="#fff" stroke-width="2.1" stroke-linecap="round" />
+                          <circle cx="10" cy="14.2" r="1.2" fill="#fff" />
+                        </svg>
+                      }
+                      @case ('warning') {
+                        <svg viewBox="0 0 20 20" fill="none">
+                          <path
+                            d="M8.5 2.7C9.2 1.5 10.8 1.5 11.5 2.7L18.4 14.8C19.1 16 18.2 17.5 16.9 17.5H3.1C1.8 17.5 0.9 16 1.6 14.8L8.5 2.7Z"
+                            fill="#f59e0b"
+                          />
+                          <path d="M10 7.2V11.6" stroke="#151008" stroke-width="2" stroke-linecap="round" />
+                          <circle cx="10" cy="14.4" r="1.1" fill="#151008" />
+                        </svg>
+                      }
+                      @case ('info') {
+                        <svg viewBox="0 0 20 20" fill="none">
+                          <circle cx="10" cy="10" r="8.5" fill="#3b82f6" />
+                          <circle cx="10" cy="6.2" r="1.15" fill="#fff" />
+                          <path d="M10 9.4V14.3" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+                        </svg>
+                      }
+                    }
+                  </span>
+                  <span class="alert-equip">{{ alert.equipment }}</span>
+                  <span class="alert-msg">{{ alert.message }}</span>
+                  <time class="alert-time">{{ alert.time }}</time>
+                </li>
+              }
+            </ul>
+          </article>
+        </div>
+      </section>
+    }
+
+    <!-- ==========================================
+         SECONDARY LIVE VIEWS (SIDEBAR TABS)
+         ========================================== -->
+    @if (activeNav() === 'equipamentos') {
+      <section class="panel subview-panel">
+        <header class="subview-header">
+          <div>
+            <h2>Frota de Equipamentos em Tempo Real ({{ filteredFleetAssets().length }})</h2>
+            <p>Clique em qualquer equipamento para focar seus sensores no painel principal.</p>
+          </div>
+          <div class="filter-pills">
+            <button type="button" [class.active]="activeHealthFilter() === 'all'" (click)="setHealthFilter('all')">
+              Todos ({{ fleetSummary().total }})
+            </button>
+            <button
+              type="button"
+              [class.active]="activeHealthFilter() === 'operational'"
+              (click)="setHealthFilter('operational')"
+            >
+              Operacionais ({{ fleetSummary().operational }})
+            </button>
+            <button
+              type="button"
+              [class.active]="activeHealthFilter() === 'anomaly'"
+              (click)="setHealthFilter('anomaly')"
+            >
+              Com Anomalia ({{ fleetSummary().anomaly }})
+            </button>
+            <button type="button" class="back-btn" (click)="selectNav('dashboard')">← Dashboard</button>
+          </div>
+        </header>
+
+        <div class="fleet-grid">
+          @for (asset of filteredFleetAssets(); track asset.id) {
+            <article
+              class="fleet-card"
+              [class.anomaly]="asset.health === 'anomaly'"
+              (click)="focusAssetFromSearch(asset)"
+            >
+              <div class="fleet-card-head">
+                <div>
+                  <strong>{{ asset.code }}</strong>
+                  <small>{{ asset.name }}</small>
+                </div>
+                <span class="health-tag" [class]="asset.health">
+                  {{ asset.health === 'anomaly' ? 'Crítico' : 'Operacional' }}
+                </span>
+              </div>
+              <div class="fleet-stats">
+                <div>
+                  <span>Temp.</span>
+                  <strong [class.warn]="asset.temperature > asset.tempLimit">
+                    {{ asset.temperature.toFixed(1) }} °C
+                  </strong>
+                </div>
+                <div>
+                  <span>Vibração</span>
+                  <strong>{{ asset.vibration.toFixed(2) }} mm/s</strong>
+                </div>
+                <div>
+                  <span>Potência</span>
+                  <strong>{{ asset.powerKw.toFixed(1) }} kW</strong>
+                </div>
+                <div>
+                  <span>Eficiência</span>
+                  <strong>{{ asset.efficiencyPct.toFixed(1) }}%</strong>
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+    }
+
+    @if (activeNav() === 'analises') {
+      <section class="panel subview-panel">
+        <header class="subview-header">
+          <div>
+            <h2>Análise Estatística em Tempo Real</h2>
+            <p>Métricas consolidadas calculadas dinamicamente a partir das curvas ativas.</p>
+          </div>
+          <button type="button" class="back-btn" (click)="selectNav('dashboard')">← Voltar ao Dashboard</button>
+        </header>
+
+        <div class="analytics-cards">
+          @for (chart of telemetryChartsView(); track chart.id) {
+            <div class="analytics-stat-box">
+              <h3>{{ chart.title }}</h3>
+              <div class="analytics-row">
+                <div><span>Atual</span><strong>{{ chart.currentValue }} {{ chart.unit }}</strong></div>
+                <div><span>Mínima</span><strong>{{ chart.minFormatted }}</strong></div>
+                <div><span>Média</span><strong>{{ chart.avgFormatted }}</strong></div>
+                <div><span>Máxima</span><strong>{{ chart.maxFormatted }}</strong></div>
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    @if (activeNav() === 'alertas') {
+      <section class="panel subview-panel">
+        <header class="subview-header">
+          <div>
+            <h2>Central de Alertas ({{ filteredAlerts().length }})</h2>
+            <p>Gerencie ocorrências geradas automaticamente pelos sensores da planta.</p>
+          </div>
+          <div class="filter-pills">
+            <button type="button" [class.active]="alertSeverityFilter() === 'all'" (click)="setAlertSeverityFilter('all')">
+              Todos
+            </button>
+            <button
+              type="button"
+              [class.active]="alertSeverityFilter() === 'critical'"
+              (click)="setAlertSeverityFilter('critical')"
+            >
+              Críticos
+            </button>
+            <button
+              type="button"
+              [class.active]="alertSeverityFilter() === 'warning'"
+              (click)="setAlertSeverityFilter('warning')"
+            >
+              Atenção
+            </button>
+            <button type="button" (click)="acknowledgeAllAlerts()">Reconhecer Todos</button>
+            <button type="button" class="back-btn" (click)="selectNav('dashboard')">← Dashboard</button>
+          </div>
+        </header>
+
+        <ul class="alerts-list full">
+          @for (alert of filteredAlerts(); track alert.id) {
+            <li class="alert-row interactive-row" [class.unread]="!alert.acknowledged">
+              <span class="alert-icon" [class]="alert.severity">●</span>
+              <span class="alert-equip">{{ alert.equipment }}</span>
+              <span class="alert-msg">{{ alert.message }}</span>
+              <div class="alert-actions-cell">
+                <time class="alert-time">{{ alert.time }}</time>
+                @if (!alert.acknowledged) {
+                  <button type="button" class="ack-btn" (click)="acknowledgeAlert(alert.id, $event)">
+                    Reconhecer
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (activeNav() === 'relatorios') {
+      <section class="panel subview-panel">
+        <header class="subview-header">
+          <div>
+            <h2>Relatórios & Exportação de Telemetria</h2>
+            <p>Exporte a fotografia atual em tempo real dos 12 ativos industriais em formato CSV.</p>
+          </div>
+          <div class="filter-pills">
+            <button type="button" class="anomaly-cta" (click)="exportTelemetryCsv()">
+              Exportar CSV Agora ↓
+            </button>
+            <button type="button" class="back-btn" (click)="selectNav('dashboard')">← Dashboard</button>
+          </div>
+        </header>
+
+        <div class="analytics-row summary-strip">
+          <div><span>Potência Total Planta</span><strong>{{ fleetSummary().totalPowerKw.toFixed(1) }} kW</strong></div>
+          <div><span>Eficiência Média</span><strong>{{ fleetSummary().avgEfficiency.toFixed(1) }}%</strong></div>
+          <div><span>Disponibilidade Global</span><strong>{{ fleetSummary().avgUptime.toFixed(2) }}%</strong></div>
+          <div><span>Alertas Pendentes</span><strong>{{ unacknowledgedAlertsCount() }}</strong></div>
+        </div>
+      </section>
+    }
+
+    @if (activeNav() === 'configuracoes') {
+      <section class="panel subview-panel">
+        <header class="subview-header">
+          <div>
+            <h2>Configurações de Telemetria & Limiares</h2>
+            <p>Ajuste a taxa de atualização dos gráficos e os gatilhos automáticos de alarme.</p>
+          </div>
+          <button type="button" class="back-btn" (click)="selectNav('dashboard')">← Voltar ao Dashboard</button>
+        </header>
+
+        <div class="settings-grid">
+          <div class="setting-box">
+            <span>Taxa de Atualização em Tempo Real</span>
+            <div class="filter-pills">
+              <button type="button" [class.active]="updateIntervalSec() === 1" (click)="setUpdateInterval(1)">
+                1s (Rápido)
+              </button>
+              <button type="button" [class.active]="updateIntervalSec() === 2" (click)="setUpdateInterval(2)">
+                2s (Padrão)
+              </button>
+              <button type="button" [class.active]="updateIntervalSec() === 4" (click)="setUpdateInterval(4)">
+                4s (Suave)
+              </button>
+            </div>
+          </div>
+
+          <label class="setting-box">
+            <span>Limiar Crítico de Temperatura: <strong>{{ tempCriticalLimit() }} °C</strong></span>
+            <input
+              type="range"
+              min="80"
+              max="95"
+              step="0.5"
+              [value]="tempCriticalLimit()"
+              (input)="onTempLimitInput($event)"
+            />
+          </label>
+
+          <label class="setting-box">
+            <span>Limiar Crítico de Vibração: <strong>{{ vibCriticalLimit() }} mm/s</strong></span>
+            <input
+              type="range"
+              min="4.8"
+              max="7.0"
+              step="0.1"
+              [value]="vibCriticalLimit()"
+              (input)="onVibLimitInput($event)"
+            />
+          </label>
+        </div>
+      </section>
+    }
+  </div>
+
+  <!-- ANOMALY 3D INSPECTOR & FULL SPECIFICATIONS MODAL -->
+  @if (showAnomalyModal()) {
+    <div class="modal-backdrop" (click)="closeAnomalyDetails()">
+      <div class="modal-card modal-card-wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <div>
+            <span class="critical-pill" [class.stabilized]="anomalyAlert().isResolved">
+              {{ anomalyAlert().severityBadge }}
+            </span>
+            <h3>{{ anomalyAlert().modalTitle }}</h3>
+          </div>
+          <button
+            type="button"
+            class="modal-close"
+            (click)="closeAnomalyDetails()"
+            [attr.aria-label]="anomalyAlert().closeAriaLabel"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="modal-3d-layout">
+          <div class="modal-3d-col">
+            <app-pump-3d-viewer [telemetry]="pump3dTelemetry()" [expanded]="true" />
+          </div>
+
+          <div class="modal-specs-col">
+            @for (group of pumpTechnicalDatasheet(); track group.id) {
+              <div class="datasheet-group">
+                <h4>{{ group.category }}</h4>
+                <dl class="datasheet-list">
+                  @for (row of group.items; track row.label) {
+                    <div class="datasheet-row">
+                      <dt>{{ row.label }}</dt>
+                      <dd [class.warn]="row.isAlert">{{ row.value }}</dd>
+                    </div>
+                  }
+                </dl>
+              </div>
+            }
+          </div>
+        </div>
+
+        <p class="modal-note">{{ anomalyAlert().recommendation }}</p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-modal-btn" (click)="toggleAnomalyMitigation()">
+            {{ anomalyAlert().actionLabel }}
+          </button>
+          <button type="button" class="anomaly-cta" (click)="closeAnomalyDetails()">Fechar</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
