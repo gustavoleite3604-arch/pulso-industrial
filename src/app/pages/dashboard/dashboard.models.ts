@@ -1,12 +1,16 @@
 export type NavTabId =
   | 'dashboard'
   | 'equipamentos'
+  | 'monitoramento'
+  | 'manutencao'
+  | 'integracoes'
   | 'analises'
   | 'alertas'
   | 'relatorios'
   | 'configuracoes';
 
-export type NavIconType = 'home' | 'gear' | 'chart' | 'bell' | 'doc' | 'settings';
+export type NavIconType =
+  'home' | 'gear' | 'monitor' | 'chart' | 'bell' | 'wrench' | 'doc' | 'network' | 'settings';
 
 export interface NavItem {
   readonly id: NavTabId;
@@ -83,8 +87,8 @@ export interface KpiCardView extends KpiCardData {
   readonly areaPath: string;
 }
 
-export type TimeRangeKey = '24h' | '12h' | '7d';
-export type TelemetryKind = 'temp' | 'vib';
+export type TimeRangeKey = '24h' | '12h';
+export type TelemetryKind = 'temp' | 'vib' | 'load';
 export type DeltaTone = 'orange' | 'green';
 
 export interface TelemetrySample {

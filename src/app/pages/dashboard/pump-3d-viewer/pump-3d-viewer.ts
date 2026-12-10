@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -34,9 +35,11 @@ export class Pump3dViewer {
   private readonly stageRef = viewChild<ElementRef<HTMLDivElement>>('stageEl');
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasEl');
 
+  protected readonly photoFallback = signal(false);
   protected readonly viewMode = signal<PumpViewMode>('standard');
   protected readonly autoRotate = signal<boolean>(true);
-  protected readonly selectedPartId = signal<PumpPartId>('seal_bearing');
+  readonly initialPart = input<PumpPartId>('seal_bearing');
+  protected readonly selectedPartId = linkedSignal(() => this.initialPart());
 
   // Dynamic Hotspot Configurations enriched with Live Telemetry
   protected readonly hotspotsConfig = computed<readonly PumpHotspotConfig[]>(() => {
@@ -215,7 +218,7 @@ export class Pump3dViewer {
         powerPreference: 'high-performance',
       });
     } catch {
-      // Graceful exit in headless jsdom environments without WebGL
+      this.photoFallback.set(true);
       return;
     }
 

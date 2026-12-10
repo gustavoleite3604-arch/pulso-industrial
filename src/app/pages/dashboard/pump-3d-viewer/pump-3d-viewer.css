@@ -338,3 +338,10 @@
     display: none;
   }
 }
+
+.canvas-stage.photo-fallback {
+  background: url("/images/pump-overview.webp") center / cover;
+}
+.photo-fallback .webgl-canvas, .photo-fallback .hud-toolbar {
+  display: none;
+}

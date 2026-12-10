@@ -1,6 +1,8 @@
 import {
   Component,
   DestroyRef,
+  ElementRef,
+  viewChild,
   afterNextRender,
   computed,
   inject,
@@ -39,6 +41,8 @@ import {
   TimeRangeKey,
 } from './dashboard.models';
 import { Pump3dViewer } from './pump-3d-viewer/pump-3d-viewer';
+import { NgTemplateOutlet } from '@angular/common';
+import type { PumpPartId } from './pump-3d-viewer/pump-3d-viewer.models';
 import {
   PumpLiveTelemetryInput,
   PumpTechnicalSpecGroup,
@@ -51,9 +55,9 @@ const INITIAL_TEMP_VALUES: readonly number[] = [
 ];
 
 const INITIAL_VIB_VALUES: readonly number[] = [
-  2.44, 3.48, 3.7, 4.0, 3.85, 4.37, 3.93, 4.07, 4.0, 4.67, 4.96, 4.81, 5.33, 4.59, 4.74, 4.52,
-  3.85, 4.07, 4.3, 4.67, 4.52, 5.04, 5.56, 5.78, 5.26, 5.11, 5.63, 5.56, 5.33, 5.48, 5.11, 5.41,
-  5.63, 5.15, 4.8,
+  2.44, 3.48, 3.7, 4.0, 3.85, 4.37, 3.93, 4.07, 4.0, 4.67, 4.96, 4.81, 5.33, 4.59, 4.74, 4.52, 3.85,
+  4.07, 4.3, 4.67, 4.52, 5.04, 5.56, 5.78, 5.26, 5.11, 5.63, 5.56, 5.33, 5.48, 5.11, 5.41, 5.63,
+  5.15, 4.8,
 ];
 
 const INITIAL_BAR_HEIGHTS: readonly number[] = [
@@ -61,36 +65,98 @@ const INITIAL_BAR_HEIGHTS: readonly number[] = [
   40, 76, 63, 72, 46, 65,
 ];
 
-function createInitialSamples(values: readonly number[], baseHour = 20): TelemetrySample[] {
-  const total = values.length;
-  return values.map((value, idx) => {
-    const progressHours = (idx / Math.max(1, total - 1)) * baseHour;
-    const hh = String(Math.floor(progressHours)).padStart(2, '0');
-    const mm = String(Math.floor((progressHours % 1) * 60)).padStart(2, '0');
-    return {
-      timestamp: `${hh}:${mm}`,
-      value,
-    };
+const dayMs = 24 * 60 * 60 * 1000;
+const sampleIntervalMs = dayMs / (INITIAL_TEMP_VALUES.length - 1);
+
+function createInitialSamples(values: readonly number[], end = Date.now()): TelemetrySample[] {
+  return values.map((value, idx) => ({
+    value,
+    timestamp: formatDateTimeParts(new Date(end - (values.length - 1 - idx) * sampleIntervalMs))
+      .shortTime,
+  }));
+}
+
+function seedAssetSeries(values: readonly number[], current: number, end: number) {
+  const last = values[values.length - 1];
+  return createInitialSamples(
+    values.map((value) => roundCoord((value * current) / last)),
+    end,
+  );
+}
+
+function createKpiWave(anchors: number[]) {
+  return Array.from({ length: 66 }, (_, index) => {
+    const position = (index * (anchors.length - 1)) / 65;
+    const left = Math.floor(position);
+    const next = anchors[Math.min(left + 1, anchors.length - 1)];
+    return anchors[left] + (next - anchors[left]) * (position - left) + Math.sin(index * 2.7) * 1.4;
   });
 }
 
+interface MaintenanceVisit {
+  assetId: string;
+  date: string;
+  task: string;
+}
+
+const visitsKey = 'pulso-industrial.maintenance.v1';
+
 @Component({
   selector: 'app-dashboard',
-  imports: [Pump3dViewer],
+  imports: [Pump3dViewer, NgTemplateOutlet],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
 })
 export class Dashboard {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly inspector = viewChild.required<ElementRef<HTMLDialogElement>>('inspector');
+  private nextHistorySample = Date.now() + sampleIntervalMs;
   private tickCounter = 0;
   private barSeq = 100;
+  protected readonly mobileMenu = signal(false);
+  protected readonly detailTabs = ['Visão geral', 'Histórico', 'Manutenção', 'Documentos'] as const;
+  protected readonly detailTab = signal<(typeof this.detailTabs)[number]>('Visão geral');
+  protected readonly metrics = ['Temperatura', 'Vibração', 'Carga'] as const;
+  protected readonly metric = signal(0);
+  protected readonly inspectedPart = signal<PumpPartId>('seal_bearing');
+  protected readonly parts = [
+    { id: 'suction_volute', name: 'Voluta' },
+    { id: 'impeller', name: 'Rotor' },
+    { id: 'seal_bearing', name: 'Mancal/Selo' },
+    { id: 'motor_drive', name: 'Motor IE4' },
+  ] as const;
+  protected readonly activeAsset = computed(
+    () =>
+      this.fleetAssets().find((asset) => asset.id === this.selectedAssetScope()) ??
+      this.fleetAssets()[0],
+  );
+  protected readonly assetHistory = computed(() =>
+    this.alerts().filter((a) => a.equipmentId === this.activeAsset().id),
+  );
+  protected readonly visits = signal<readonly MaintenanceVisit[]>([]);
+  protected readonly assetVisits = computed(() =>
+    this.visits().filter((v) => v.assetId === this.activeAsset().id),
+  );
+  protected readonly nextVisit = computed(() =>
+    this.assetVisits().find((v) => v.date >= this.today()),
+  );
+  protected readonly feedback = signal('');
+  protected readonly today = computed(() => {
+    const [day, month, year] = this.formattedClock().dateLabel.split('/');
+    return [year, month, day].join('-');
+  });
+  protected readonly number = (value: number, digits = 1) =>
+    value.toLocaleString('pt-BR', { maximumFractionDigits: digits });
+  protected readonly dateLabel = (date: string) => date.split('-').reverse().join('/');
+  protected readonly assetName = (id: string) =>
+    this.fleetAssets().find((a) => a.id === id)?.code ?? id;
 
   // Navigation & Popover UI Signals
   protected readonly activeNav = signal<NavTabId>('dashboard');
   protected readonly searchQuery = signal<string>('');
   protected readonly searchFocused = signal<boolean>(false);
   protected readonly selectedRange = signal<TimeRangeKey>('24h');
-  protected readonly selectedAssetScope = signal<string>('all');
+  protected readonly selectedAssetScope = signal<string>('eq-102');
   protected readonly activeHealthFilter = signal<EquipmentHealth | 'all'>('all');
   protected readonly alertSeverityFilter = signal<'all' | 'critical' | 'warning' | 'info'>('all');
   protected readonly showAnomalyModal = signal<boolean>(false);
@@ -173,7 +239,6 @@ export class Dashboard {
   protected readonly rangeLabels: Readonly<Record<TimeRangeKey, string>> = {
     '24h': 'Últimas 24h',
     '12h': 'Últimas 12h',
-    '7d': 'Últimos 7 dias',
   };
 
   // Real 12-Equipment Industrial Fleet
@@ -362,32 +427,26 @@ export class Dashboard {
 
   // Live Rolling Time Series Signals
   private readonly liveTempSamples = signal<readonly TelemetrySample[]>(
-    createInitialSamples(INITIAL_TEMP_VALUES),
+    seedAssetSeries(INITIAL_TEMP_VALUES, this.activeAsset().temperature, Date.now()),
   );
   private readonly liveVibSamples = signal<readonly TelemetrySample[]>(
     createInitialSamples(INITIAL_VIB_VALUES),
   );
-  private readonly liveTickLabels = signal<readonly string[]>([
-    '00h',
-    '04h',
-    '08h',
-    '12h',
-    '16h',
-    '20h',
-  ]);
-
-  private readonly kpiMonitoredWave = signal<readonly number[]>([
-    22, 28, 25, 31, 24, 27, 32, 41, 54, 58, 49,
-  ]);
-  private readonly kpiOperationalWave = signal<readonly number[]>([
-    19, 25, 22, 18, 26, 33, 45, 59, 46,
-  ]);
-  private readonly kpiAnomalyWave = signal<readonly number[]>([
-    22, 33, 29, 19, 21, 33, 41, 35, 31,
-  ]);
-  private readonly kpiAvailabilityWave = signal<readonly number[]>([
-    22, 31, 27, 19, 29, 41, 58, 49,
-  ]);
+  private readonly livePowerSamples = signal<readonly TelemetrySample[]>(
+    createInitialSamples(INITIAL_TEMP_VALUES.map((value) => roundCoord((value * 48) / 78.5))),
+  );
+  private readonly kpiMonitoredWave = signal<readonly number[]>(
+    createKpiWave([22, 28, 25, 31, 24, 27, 32, 41, 54, 58, 49]),
+  );
+  private readonly kpiOperationalWave = signal<readonly number[]>(
+    createKpiWave([19, 25, 22, 18, 26, 33, 45, 59, 46]),
+  );
+  private readonly kpiAnomalyWave = signal<readonly number[]>(
+    createKpiWave([22, 33, 29, 19, 21, 33, 41, 35, 31]),
+  );
+  private readonly kpiAvailabilityWave = signal<readonly number[]>(
+    createKpiWave([22, 31, 27, 19, 29, 41, 58, 49]),
+  );
 
   private readonly powerSparkSeries = signal<readonly number[]>([
     298, 309, 304, 308, 301, 315, 310, 312,
@@ -441,6 +500,22 @@ export class Dashboard {
     // Run live timers strictly in the browser after hydration so SSR prerendering never hangs
     afterNextRender(() => {
       this.nowDate.set(new Date());
+      try {
+        const stored: unknown = JSON.parse(localStorage.getItem(visitsKey) ?? '[]');
+        if (Array.isArray(stored)) {
+          this.visits.set(
+            stored.filter(
+              (v) =>
+                v &&
+                typeof v.assetId === 'string' &&
+                typeof v.date === 'string' &&
+                typeof v.task === 'string',
+            ),
+          );
+        }
+      } catch {
+        /* Scheduling also works within a single session. */
+      }
       const timerId = window.setInterval(() => {
         const now = new Date();
         this.nowDate.set(now);
@@ -477,9 +552,12 @@ export class Dashboard {
     return [
       { id: 'dashboard', label: 'Dashboard', icon: 'home' },
       { id: 'equipamentos', label: 'Equipamentos', icon: 'gear' },
+      { id: 'monitoramento', label: 'Monitoramento', icon: 'monitor' },
       { id: 'analises', label: 'Análises', icon: 'chart' },
       { id: 'alertas', label: 'Alertas', icon: 'bell', badge: unread > 0 ? unread : undefined },
+      { id: 'manutencao', label: 'Manutenção', icon: 'wrench' },
       { id: 'relatorios', label: 'Relatórios', icon: 'doc' },
+      { id: 'integracoes', label: 'Integrações', icon: 'network' },
       { id: 'configuracoes', label: 'Configurações', icon: 'settings' },
     ];
   });
@@ -505,6 +583,15 @@ export class Dashboard {
   );
 
   protected readonly rangeLabel = computed<string>(() => this.rangeLabels[this.selectedRange()]);
+  protected readonly isVoiceListening = signal<boolean>(false);
+
+  protected readonly quickShortcuts = [
+    { id: 'motor-102', label: 'Motor #102', icon: 'bolt', tone: 'amber' },
+    { id: 'bomba-03', label: 'Bomba #03', icon: 'pump-chip', tone: 'cyan' },
+    { id: 'setor-utilidades', label: 'Setor de Utilidades', icon: 'factory', tone: 'steel' },
+    { id: 'relatorios', label: 'Relatórios', icon: 'report-chip', tone: 'gold' },
+    { id: 'anomalias', label: 'Anomalias', icon: 'trend-up', tone: 'emerald' },
+  ] as const;
 
   // Search Quick-Matches Dropdown
   protected readonly quickSearchMatches = computed<readonly EquipmentAsset[]>(() => {
@@ -512,13 +599,13 @@ export class Dashboard {
     if (!q) {
       return [];
     }
+    const tokens = q.split(/\s+/).filter(Boolean);
     return this.fleetAssets()
-      .filter(
-        (asset) =>
-          asset.code.toLowerCase().includes(q) ||
-          asset.name.toLowerCase().includes(q) ||
-          asset.sector.toLowerCase().includes(q),
-      )
+      .filter((asset) => {
+        const extra = asset.id === 'eq-102' ? 'motor utilidades' : '';
+        const haystack = `${asset.code} ${asset.name} ${asset.sector} ${asset.id} ${extra}`.toLowerCase();
+        return tokens.every((token) => haystack.includes(token));
+      })
       .slice(0, 5);
   });
 
@@ -530,8 +617,7 @@ export class Dashboard {
     const anomaly = list.filter((a) => a.health === 'anomaly').length;
     const maintenance = list.filter((a) => a.health === 'maintenance').length;
     const offline = list.filter((a) => a.health === 'offline').length;
-    const avgUptime =
-      total > 0 ? list.reduce((sum, a) => sum + a.uptimePct, 0) / total : 99.2;
+    const avgUptime = total > 0 ? list.reduce((sum, a) => sum + a.uptimePct, 0) / total : 99.2;
     const totalPowerKw = list.reduce((sum, a) => sum + a.powerKw, 0);
     const avgEfficiency =
       total > 0 ? list.reduce((sum, a) => sum + a.efficiencyPct, 0) / total : 95;
@@ -625,16 +711,13 @@ export class Dashboard {
     const tempAll = this.liveTempSamples();
     const vibAll = this.liveVibSamples();
 
-    const sliceCount = range === '12h' ? 18 : range === '7d' ? 24 : tempAll.length;
+    const sliceCount = range === '12h' ? 18 : tempAll.length;
     const tempWindow = tempAll.slice(-sliceCount);
     const vibWindow = vibAll.slice(-sliceCount);
 
-    const xLabels =
-      range === '12h'
-        ? ['10h', '12h', '14h', '16h', '18h', this.liveTickLabels()[5] ?? '20h']
-        : range === '7d'
-          ? ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Hoje']
-          : this.liveTickLabels();
+    const xLabels = Array.from({ length: 6 }, (_, i) =>
+      tempWindow[Math.round((i * (tempWindow.length - 1)) / 5)].timestamp.slice(0, 5),
+    );
 
     const latestTemp = tempWindow[tempWindow.length - 1]?.value ?? 78.5;
     const baselineTemp = 76.74;
@@ -654,7 +737,7 @@ export class Dashboard {
       unit: '°C',
       yMin: 40,
       yMax: 100,
-      yTicks: [100, 80, 60, 40],
+      yTicks: [100, 90, 80, 70, 60, 50, 40],
       yLabelX: 26,
       warningThreshold: 83,
       criticalThreshold: this.tempCriticalLimit(),
@@ -700,7 +783,35 @@ export class Dashboard {
       samples: vibWindow,
     });
 
-    return [tempChart, vibChart];
+    const powerWindow = this.livePowerSamples().slice(-sliceCount);
+    const powerMax = Math.ceil(Math.max(10, ...powerWindow.map((s) => s.value)) / 10) * 10;
+    const loadChart = buildTelemetryChartView({
+      id: 'telemetry-load',
+      kind: 'load',
+      title: 'Carga (kW)',
+      ariaLabel: 'Carga do equipamento',
+      unit: 'kW',
+      yMin: 0,
+      yMax: powerMax,
+      yTicks: [powerMax, powerMax * 0.75, powerMax * 0.5, powerMax * 0.25, 0],
+      yLabelX: 24,
+      warningThreshold: Infinity,
+      criticalThreshold: Infinity,
+      currentValue: powerWindow[powerWindow.length - 1].value.toFixed(1),
+      deltaText: '',
+      deltaTone: 'green',
+      strokeColor: '#b89aff',
+      areaGradientId: 'loadGrad',
+      areaStartColor: '#9d76ec',
+      areaMidColor: '#8064b0',
+      glowFilterId: 'loadGlow',
+      dotHaloColor: '#a98ade',
+      dotFillColor: '#e2d8ff',
+      dotStrokeColor: '#986df2',
+      xLabels,
+      samples: powerWindow,
+    });
+    return [tempChart, vibChart, loadChart];
   });
 
   // Live Equipment Status Donut Slices & Hover View
@@ -807,9 +918,7 @@ export class Dashboard {
   protected readonly primaryAnomalyAsset = computed<EquipmentAsset>(() => {
     const list = this.fleetAssets();
     return (
-      list.find((a) => a.health === 'anomaly') ??
-      list.find((a) => a.id === 'eq-102') ??
-      list[0]
+      list.find((a) => a.health === 'anomaly') ?? list.find((a) => a.id === 'eq-102') ?? list[0]
     );
   });
 
@@ -870,8 +979,14 @@ export class Dashboard {
         category: 'Motorização & Vibração',
         items: [
           { label: 'Motor Acoplado', value: 'WEG W22 IE4 • Carcaça 225S/M • IP66' },
-          { label: 'Potência / Rotação', value: `${t.powerKw.toFixed(1)} kW (65 cv) • ${t.rpm} RPM` },
-          { label: 'Corrente / Rendimento', value: `${t.currentAmp.toFixed(1)} A • ${t.efficiencyPct.toFixed(1)}%` },
+          {
+            label: 'Potência / Rotação',
+            value: `${t.powerKw.toFixed(1)} kW (65 cv) • ${t.rpm} RPM`,
+          },
+          {
+            label: 'Corrente / Rendimento',
+            value: `${t.currentAmp.toFixed(1)} A • ${t.efficiencyPct.toFixed(1)}%`,
+          },
           {
             label: 'Vibração Global RMS',
             value: `${t.vibrationMms.toFixed(2)} mm/s (ISO 10816)`,
@@ -941,14 +1056,13 @@ export class Dashboard {
         return true;
       }
       return (
-        item.equipment.toLowerCase().includes(query) ||
-        item.message.toLowerCase().includes(query)
+        item.equipment.toLowerCase().includes(query) || item.message.toLowerCase().includes(query)
       );
     });
   });
 
   protected readonly dashboardAlertsPreview = computed<readonly AlertItem[]>(() =>
-    this.filteredAlerts().slice(0, 3),
+    this.alerts().slice(0, 3),
   );
 
   protected readonly filteredFleetAssets = computed<readonly EquipmentAsset[]>(() => {
@@ -980,11 +1094,7 @@ export class Dashboard {
     // 1. Update each of the 12 industrial assets with realistic bounded mean-reverting fluctuations
     const updatedFleet = this.fleetAssets().map((asset) => {
       const targetTemp =
-        asset.health === 'anomaly'
-          ? 91.5
-          : asset.health === 'maintenance'
-            ? 74.0
-            : 76.8;
+        asset.health === 'anomaly' ? 91.5 : asset.health === 'maintenance' ? 74.0 : 76.8;
       const tempDrift = (targetTemp - asset.temperature) * 0.22 + (Math.random() - 0.49) * 1.15;
       const nextTemp = roundCoord(Math.min(97.5, Math.max(62.0, asset.temperature + tempDrift)));
 
@@ -1014,11 +1124,9 @@ export class Dashboard {
     this.fleetAssets.set(updatedFleet);
 
     // 2. Determine next Temperature & Vibration sample (either selected equipment or plant telemetry)
-    const scopedAsset =
-      scope === 'all' ? null : updatedFleet.find((a) => a.id === scope) ?? null;
+    const scopedAsset = scope === 'all' ? null : (updatedFleet.find((a) => a.id === scope) ?? null);
 
-    const prevTemp =
-      this.liveTempSamples()[this.liveTempSamples().length - 1]?.value ?? 78.5;
+    const prevTemp = this.liveTempSamples()[this.liveTempSamples().length - 1]?.value ?? 78.5;
     const nextChartTemp = scopedAsset
       ? scopedAsset.temperature
       : roundCoord(
@@ -1028,8 +1136,7 @@ export class Dashboard {
           ),
         );
 
-    const prevVib =
-      this.liveVibSamples()[this.liveVibSamples().length - 1]?.value ?? 4.8;
+    const prevVib = this.liveVibSamples()[this.liveVibSamples().length - 1]?.value ?? 4.8;
     const nextChartVib = scopedAsset
       ? scopedAsset.vibration
       : roundCoord(
@@ -1039,29 +1146,22 @@ export class Dashboard {
           ),
         );
 
-    this.liveTempSamples.update((list) => [
-      ...list.slice(1),
-      { timestamp: timeParts.timeLabel, value: nextChartTemp },
-    ]);
-
-    this.liveVibSamples.update((list) => [
-      ...list.slice(1),
-      { timestamp: timeParts.timeLabel, value: nextChartVib },
-    ]);
-
-    this.liveTickLabels.update((ticks) => [
-      ticks[0],
-      ticks[1],
-      ticks[2],
-      ticks[3],
-      ticks[4],
-      timeParts.shortTime,
-    ]);
+    // Update the current bucket between samples so a fast refresh preserves the daily history.
+    const advance = timestampDate.getTime() >= this.nextHistorySample;
+    if (advance) this.nextHistorySample = timestampDate.getTime() + sampleIntervalMs;
+    const updateWindow = (samples: readonly TelemetrySample[], value: number) => [
+      ...(advance ? samples.slice(1) : samples.slice(0, -1)),
+      { timestamp: timeParts.shortTime, value },
+    ];
+    this.liveTempSamples.update((samples) => updateWindow(samples, nextChartTemp));
+    this.liveVibSamples.update((samples) => updateWindow(samples, nextChartVib));
+    this.livePowerSamples.update((samples) =>
+      updateWindow(samples, scopedAsset?.powerKw ?? updatedFleet[0].powerKw),
+    );
 
     // 3. Update rolling performance sparklines & 30-bar load histogram
     const totalPower = updatedFleet.reduce((acc, a) => acc + a.powerKw, 0);
-    const avgEff =
-      updatedFleet.reduce((acc, a) => acc + a.efficiencyPct, 0) / updatedFleet.length;
+    const avgEff = updatedFleet.reduce((acc, a) => acc + a.efficiencyPct, 0) / updatedFleet.length;
 
     this.powerSparkSeries.update((s) => [...s.slice(1), roundCoord(totalPower)]);
     this.efficiencySparkSeries.update((s) => [...s.slice(1), roundCoord(avgEff)]);
@@ -1143,6 +1243,8 @@ export class Dashboard {
   // =========================================================================
   protected selectNav(id: NavTabId): void {
     this.activeNav.set(id);
+    this.mobileMenu.set(false);
+    this.searchQuery.set('');
     this.showNotificationsPanel.set(false);
     this.showOperatorMenu.set(false);
     this.showPlantMenu.set(false);
@@ -1152,6 +1254,7 @@ export class Dashboard {
     const target = event.target;
     if (target instanceof HTMLInputElement) {
       this.searchQuery.set(target.value);
+      this.searchFocused.set(true);
     }
   }
 
@@ -1159,11 +1262,130 @@ export class Dashboard {
     this.searchFocused.set(true);
   }
 
-  protected onSearchBlur(): void {
-    window.setTimeout(() => this.searchFocused.set(false), 160);
+  protected onSearchFocusOut(event: FocusEvent): void {
+    const { currentTarget, relatedTarget } = event;
+    if (
+      currentTarget instanceof HTMLElement &&
+      relatedTarget instanceof Node &&
+      currentTarget.contains(relatedTarget)
+    ) {
+      return;
+    }
+    this.searchFocused.set(false);
+  }
+
+  protected submitSearch(event: SubmitEvent): void {
+    event.preventDefault();
+    const [firstMatch] = this.quickSearchMatches();
+    if (firstMatch) {
+      this.focusAssetFromSearch(firstMatch);
+      return;
+    }
+    const q = this.searchQuery().trim().toLowerCase();
+    if (q.includes('relat')) {
+      this.selectNav('relatorios');
+      return;
+    }
+    if (q.includes('anomalia') || q.includes('alerta')) {
+      this.activeHealthFilter.set('anomaly');
+      this.selectNav('equipamentos');
+      return;
+    }
+    this.searchFocused.set(true);
+  }
+
+  protected onShortcutClick(shortcutId: (typeof this.quickShortcuts)[number]['id']): void {
+    switch (shortcutId) {
+      case 'motor-102': {
+        const asset = this.fleetAssets().find((a) => a.id === 'eq-102');
+        if (asset) this.focusAssetFromSearch(asset);
+        break;
+      }
+      case 'bomba-03': {
+        const asset = this.fleetAssets().find((a) => a.id === 'eq-003');
+        if (asset) this.focusAssetFromSearch(asset);
+        break;
+      }
+      case 'setor-utilidades': {
+        const asset = this.fleetAssets().find((a) => a.id === 'eq-004') ?? this.fleetAssets()[0];
+        if (asset) this.focusAssetFromSearch(asset);
+        break;
+      }
+      case 'relatorios':
+        this.selectNav('relatorios');
+        break;
+      case 'anomalias':
+        this.activeHealthFilter.set('anomaly');
+        this.selectNav('equipamentos');
+        break;
+    }
+  }
+
+  protected triggerAiSearch(inputEl: HTMLInputElement): void {
+    const [firstMatch] = this.quickSearchMatches();
+    if (firstMatch) {
+      this.focusAssetFromSearch(firstMatch);
+      return;
+    }
+    const q = this.searchQuery().trim().toLowerCase();
+    if (q.includes('relat')) {
+      this.selectNav('relatorios');
+      return;
+    }
+    if (q) {
+      inputEl.focus();
+      this.searchFocused.set(true);
+      return;
+    }
+    this.openAnomalyDetails();
+  }
+
+  protected triggerVoiceSearch(inputEl: HTMLInputElement): void {
+    const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
+    const SpeechRec = (win?.['SpeechRecognition'] ?? win?.['webkitSpeechRecognition']) as
+      | (new () => {
+          lang: string;
+          interimResults: boolean;
+          onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+          onerror: (() => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+        })
+      | undefined;
+
+    if (!SpeechRec || this.isVoiceListening()) {
+      this.isVoiceListening.set(false);
+      inputEl.focus();
+      this.searchFocused.set(true);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = 'pt-BR';
+      recognition.interimResults = false;
+      this.isVoiceListening.set(true);
+      recognition.onresult = (e) => {
+        const transcript = e.results[0]?.[0]?.transcript?.trim() ?? '';
+        if (transcript) {
+          this.searchQuery.set(transcript);
+          this.searchFocused.set(true);
+          inputEl.focus();
+        }
+      };
+      recognition.onerror = () => this.isVoiceListening.set(false);
+      recognition.onend = () => this.isVoiceListening.set(false);
+      recognition.start();
+    } catch {
+      this.isVoiceListening.set(false);
+      inputEl.focus();
+    }
   }
 
   protected focusAssetFromSearch(asset: EquipmentAsset): void {
+    this.mobileMenu.set(false);
+    this.detailTab.set('Visão geral');
+    this.feedback.set('');
     this.selectedAssetScope.set(asset.id);
     this.searchQuery.set('');
     this.searchFocused.set(false);
@@ -1192,26 +1414,11 @@ export class Dashboard {
   }
 
   private loadScopedSeriesForAsset(asset: EquipmentAsset): void {
-    const nowParts = formatDateTimeParts(this.nowDate());
-    const tempBase = asset.temperature;
-    const vibBase = asset.vibration;
-
-    const tempSeries: TelemetrySample[] = Array.from({ length: 35 }, (_, idx) => ({
-      timestamp: idx === 34 ? nowParts.timeLabel : `${String(Math.floor((idx / 34) * 20)).padStart(2, '0')}:00`,
-      value: roundCoord(
-        tempBase - 4.5 + Math.sin(idx * 0.45) * 2.4 + (idx / 34) * 4.5,
-      ),
-    }));
-
-    const vibSeries: TelemetrySample[] = Array.from({ length: 35 }, (_, idx) => ({
-      timestamp: idx === 34 ? nowParts.timeLabel : `${String(Math.floor((idx / 34) * 20)).padStart(2, '0')}:00`,
-      value: roundCoord(
-        Math.max(1.4, vibBase - 0.8 + Math.cos(idx * 0.5) * 0.45 + (idx / 34) * 0.8),
-      ),
-    }));
-
-    this.liveTempSamples.set(tempSeries);
-    this.liveVibSamples.set(vibSeries);
+    const end = this.nowDate().getTime();
+    this.nextHistorySample = end + sampleIntervalMs;
+    this.liveTempSamples.set(seedAssetSeries(INITIAL_TEMP_VALUES, asset.temperature, end));
+    this.liveVibSamples.set(seedAssetSeries(INITIAL_VIB_VALUES, asset.vibration, end));
+    this.livePowerSamples.set(seedAssetSeries(INITIAL_TEMP_VALUES, asset.powerKw, end));
   }
 
   protected toggleLiveStreaming(): void {
@@ -1234,12 +1441,6 @@ export class Dashboard {
     if (target instanceof HTMLInputElement) {
       this.vibCriticalLimit.set(Number(target.value));
     }
-  }
-
-  protected cycleRange(): void {
-    const order: readonly TimeRangeKey[] = ['24h', '12h', '7d'];
-    const nextIndex = (order.indexOf(this.selectedRange()) + 1) % order.length;
-    this.selectedRange.set(order[nextIndex]);
   }
 
   protected onKpiClick(filterHealth: EquipmentHealth | 'all'): void {
@@ -1287,12 +1488,15 @@ export class Dashboard {
   }
 
   // Anomaly Mitigation / Simulation & Alerts Management
-  protected openAnomalyDetails(): void {
+  protected openAnomalyDetails(part: PumpPartId = 'seal_bearing'): void {
+    this.inspectedPart.set(part);
+    this.showNotificationsPanel.set(false);
     this.showAnomalyModal.set(true);
+    this.inspector().nativeElement.showModal();
   }
 
   protected closeAnomalyDetails(): void {
-    this.showAnomalyModal.set(false);
+    this.inspector().nativeElement.close();
   }
 
   protected toggleAnomalyMitigation(): void {
@@ -1326,9 +1530,7 @@ export class Dashboard {
       // Simulate thermal anomaly test
       this.fleetAssets.update((list) =>
         list.map((a) =>
-          a.id === 'eq-102'
-            ? { ...a, health: 'anomaly', temperature: 92.1, vibration: 5.1 }
-            : a,
+          a.id === 'eq-102' ? { ...a, health: 'anomaly', temperature: 92.1, vibration: 5.1 } : a,
         ),
       );
       this.alerts.update((list) => [
@@ -1393,9 +1595,8 @@ export class Dashboard {
     }
     const found = this.fleetAssets().find((a) => a.id === alert.equipmentId);
     if (found) {
-      this.selectedAssetScope.set(found.id);
-      this.loadScopedSeriesForAsset(found);
-      this.activeNav.set('dashboard');
+      this.focusAssetFromSearch(found);
+      this.showNotificationsPanel.set(false);
     }
   }
 
@@ -1403,12 +1604,35 @@ export class Dashboard {
     this.activeHealthFilter.set(filter);
   }
 
+  protected scheduleVisit(
+    event: SubmitEvent,
+    form: HTMLFormElement,
+    dialog: HTMLDialogElement,
+  ): void {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    const date = String(data.get('date'));
+    if (date < this.today()) return;
+    const visit = { assetId: this.activeAsset().id, date, task: String(data.get('task')) };
+    const visits = [...this.visits(), visit].sort((a, b) => a.date.localeCompare(b.date));
+    this.visits.set(visits);
+    try {
+      localStorage.setItem(visitsKey, JSON.stringify(visits));
+      this.feedback.set('Manutenção agendada para ' + this.dateLabel(date) + '.');
+    } catch {
+      this.feedback.set('Agendamento disponível apenas nesta sessão.');
+    }
+    dialog.close();
+  }
+
   protected setAlertSeverityFilter(filter: 'all' | 'critical' | 'warning' | 'info'): void {
     this.alertSeverityFilter.set(filter);
   }
 
   protected exportTelemetryCsv(): void {
-    const header = 'Equipamento,Nome,Setor,Status,Temperatura_C,Vibracao_mms,Potencia_kW,Eficiencia_Pct\n';
+    const header =
+      'Equipamento,Nome,Setor,Status,Temperatura_C,Vibracao_mms,Potencia_kW,Eficiencia_Pct\n';
     const rows = this.fleetAssets()
       .map(
         (a) =>

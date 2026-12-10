@@ -19,30 +19,82 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     fixture = TestBed.createComponent(Dashboard);
     component = fixture.componentInstance;
     await fixture.whenStable();
+    const inspector = fixture.nativeElement.querySelector('dialog.modal-card') as HTMLDialogElement;
+    inspector.showModal = () => inspector.setAttribute('open', '');
   });
 
-  it('should render two-row horizontal navbar, fleet KPIs, live charts, and 3D pump viewer', () => {
-    expect(component).toBeTruthy();
-    const el = fixture.nativeElement as HTMLElement;
-
-    expect(el.querySelector('.pulso-navbar')).toBeTruthy();
-    expect(el.querySelectorAll('.horizontal-nav .nav-item').length).toBe(6);
+  it('shows the plant overview, selected pump, telemetry and alerts', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const brandImg = el.querySelector('.brand img') as HTMLImageElement | null;
+    expect(brandImg).toBeTruthy();
+    expect(brandImg?.getAttribute('src')).toBe('/images/logo-pulso-industrial.png');
+    expect(brandImg?.getAttribute('alt')).toBe('Pulso Industrial');
+    expect(el.querySelectorAll('.dashboard-header nav button')).toHaveLength(9);
+    expect(el.querySelectorAll('.shortcut-chip')).toHaveLength(5);
+    expect(el.querySelector('.search-ai-btn')?.textContent).toContain('IA');
+    expect(el.querySelector('.search-mic-btn')).toBeTruthy();
+    expect(el.querySelectorAll('.kpi')).toHaveLength(4);
+    expect(el.querySelectorAll('.hotspot')).toHaveLength(4);
+    expect(el.querySelectorAll('.alert-item')).toHaveLength(3);
+    expect(el.querySelector('h1')?.textContent).toContain('Motobomba #102');
+    expect(el.querySelector('.chart-heading')?.textContent).toContain('Temperatura (°C)');
     expect(el.textContent).toContain('Planta São Paulo #01');
-    expect(el.textContent).toContain('Pulso');
-    expect(el.textContent).toContain('12');
-    expect(el.textContent).toContain('78.5');
-    expect(el.textContent).toContain('4.8');
-    expect(el.textContent).toContain('312 kW');
-    expect(el.textContent).toContain('Anomalia Detectada');
-    expect(el.textContent).toContain('Motobomba #102');
-    expect(el.textContent).toContain('m³/h');
-    expect(el.textContent).toContain('RPM');
-    expect(el.textContent).toContain('Raio-X');
-    expect(el.textContent).toContain('Explodir');
+    expect(el.textContent).toContain('Agendar manutenção');
+  });
+
+  it('navigates via quick shortcut chips beneath the search bar', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const chips = el.querySelectorAll('.shortcut-chip');
+    (chips[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('h1')?.textContent).toContain('Bomba #03');
+
+    (chips[3] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Relatórios & Exportação de Telemetria');
+  });
+
+  it('opens the asset found by search and switches its chart to load', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const search = el.querySelector('input[type=search]') as HTMLInputElement;
+    search.dispatchEvent(new Event('focus'));
+    search.value = 'esteira';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.querySelector('.search-results button')?.textContent).toContain('Esteira #02');
+    el.querySelector('.search-box')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('h1')?.textContent).toContain('Esteira #02');
+    expect(el.querySelector('.pump-stage')).toBeNull();
+    (el.querySelectorAll('.metric-tabs button')[2] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('.chart-heading')?.textContent).toContain('Carga (kW)');
+  });
+
+  it('keeps a scheduled visit on the asset after reopening the dashboard', async () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const dialog = el.querySelector('dialog:has(input[type=date])') as HTMLDialogElement;
+    const form = dialog.querySelector('form')!;
+    // jsdom does not implement HTMLDialogElement.close.
+    dialog.close = () => {};
+    const date = form.querySelector('input')!;
+    date.value = date.min;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    const dateLabel = date.value.split('-').reverse().join('/');
+    expect(el.querySelector('.next-maint')?.textContent).toContain(dateLabel);
+    fixture.destroy();
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.next-maint').textContent).toContain(dateLabel);
+    localStorage.removeItem('pulso-industrial.maintenance.v1');
   });
 
   it('should switch 3D pump component specification tabs interactively', async () => {
     const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('.spot-1') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('.part-detail-card')?.textContent).toContain('Ø 260 mm');
     const partTabs = el.querySelectorAll('.part-tabs .part-tab');
     expect(partTabs.length).toBe(4);
 
@@ -60,7 +112,9 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
   });
 
   it('should advance live telemetry readings when simulation steps forward', async () => {
-    const beforeBars = (component as unknown as { performanceBars: () => { id: number }[] }).performanceBars();
+    const beforeBars = (
+      component as unknown as { performanceBars: () => { id: number }[] }
+    ).performanceBars();
     const lastIdBefore = beforeBars[beforeBars.length - 1]?.id;
 
     (component as unknown as { stepLiveSimulation: (d: Date) => void }).stepLiveSimulation(
@@ -69,7 +123,9 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const afterBars = (component as unknown as { performanceBars: () => { id: number }[] }).performanceBars();
+    const afterBars = (
+      component as unknown as { performanceBars: () => { id: number }[] }
+    ).performanceBars();
     const lastIdAfter = afterBars[afterBars.length - 1]?.id;
     expect(lastIdAfter).toBeGreaterThan(lastIdBefore ?? 0);
   });
@@ -89,7 +145,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(el.textContent).toContain('Estabilização Ativa');
+    expect(el.textContent).toContain('Operação estabilizada');
   });
 
   it('should compute nearest hovered chart index and donut arcs accurately', () => {

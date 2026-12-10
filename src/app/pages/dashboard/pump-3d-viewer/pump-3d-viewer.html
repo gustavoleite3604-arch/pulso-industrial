@@ -1,6 +1,6 @@
 <div class="pump-viewer-root" [class.expanded]="expanded()">
   <!-- 3D CANVAS STAGE -->
-  <div class="canvas-stage" #stageEl>
+  <div class="canvas-stage" [class.photo-fallback]="photoFallback()" #stageEl>
     <!-- Top HUD Mode Controls -->
     <div class="hud-toolbar" role="toolbar" aria-label="Modos de visualização 3D">
       <button
@@ -82,7 +82,7 @@
         <span class="sep">•</span>
         <span><strong>{{ telemetry().rpm }}</strong> RPM</span>
       </div>
-      <span class="orbit-hint">Arraste p/ girar • Scroll zoom</span>
+      <span class="orbit-hint">{{ photoFallback() ? 'Vista fotográfica' : 'Arraste para girar · Role para ampliar' }}</span>
     </div>
   </div>
 
