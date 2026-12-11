@@ -2,6 +2,7 @@
 
 # Compiled output
 /dist
+/.pulso-data/
 /tmp
 /out-tsc
 /bazel-out

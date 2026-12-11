@@ -17,6 +17,7 @@ export interface PumpHotspotConfig {
   readonly status: 'normal' | 'warning' | 'critical';
   readonly basePosition: readonly [number, number, number];
   readonly explodedOffsetX: number;
+  readonly explodedOffset?: readonly [number, number, number];
   readonly cameraTargetOffset: readonly [number, number, number];
   readonly specs: readonly PumpPartSpecItem[];
 }
@@ -25,6 +26,11 @@ export interface PumpHotspotProjected extends PumpHotspotConfig {
   readonly screenX: number;
   readonly screenY: number;
   readonly visible: boolean;
+}
+
+export interface Asset3dHudMetric {
+  readonly value: string;
+  readonly unit: string;
 }
 
 export interface PumpLiveTelemetryInput {
@@ -37,6 +43,7 @@ export interface PumpLiveTelemetryInput {
   readonly headPressureBar: number;
   readonly rpm: number;
   readonly isAnomaly: boolean;
+  readonly hudMetrics?: readonly Asset3dHudMetric[];
 }
 
 export interface PumpTechnicalSpecGroup {

@@ -1,5 +1,13 @@
 # PulsoIndustrial
 
+## Área do cliente
+
+A rota `/conta` usa a API Express em `/api/auth`. Execute o servidor com Node.js 24. Para servir o build, execute `npm run build` e depois `node dist/pulso-industrial/server/server.mjs`.
+
+As contas e sessões ficam no SQLite em `.pulso-data/accounts.sqlite`. Em produção, configure `PULSO_DATA_DIR` para um diretório persistente, use HTTPS e defina `NODE_ENV=production`. Ao criar uma conta com senha, o cliente recebe uma chave para recuperação. Cada redefinição gera uma nova chave.
+
+Para habilitar o botão do Google, configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` no ambiente do servidor. Cadastre a mesma URI de retorno no cliente OAuth do Google, com o domínio da aplicação e o caminho `/api/auth/google/callback`.
+
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.32.
 
 ## Development server

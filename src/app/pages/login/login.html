@@ -1,1 +1,161 @@
-<p>login works!</p>
+<main class="account-page">
+  <a class="back" routerLink="/"><span aria-hidden="true">←</span> Voltar para a loja</a>
+  <aside class="overview">
+    <img
+      src="/images/account-industrial.jpg"
+      alt="Pulso Industrial. Monitoramento em tempo real, detecção precoce de falhas e eficiência para sua indústria. Motobomba em uma planta industrial."
+    />
+  </aside>
+  <div class="card-area">
+    <section class="card" aria-labelledby="account-title">
+      <a class="brand" routerLink="/" aria-label="Pulso Industrial, voltar ao dashboard">
+        <img src="/images/logo-pulso-gear.png" alt="" width="64" height="64" />
+        <span>Pulso <strong>Industrial</strong></span>
+      </a>
+      <small>Área do cliente</small>
+      @if (recovery()) {
+        <h1 id="account-title">Guarde sua chave</h1>
+        <p>
+          Salve esta chave em um local seguro. Ela permite redefinir sua senha e aparece apenas
+          agora.
+        </p>
+        <code>{{ recovery() }}</code>
+        <a class="primary" routerLink="/">Já salvei. Ir ao dashboard</a>
+      } @else if (account.user(); as user) {
+        <h1 id="account-title">Minha conta</h1>
+        <p>{{ user.email }}</p>
+        @if (user.company) {
+          <p>Empresa · {{ user.company }}</p>
+        }
+        <a class="primary" routerLink="/">Abrir dashboard</a>
+        <button class="secondary" (click)="logout()" [disabled]="busy()">Sair da conta</button>
+      } @else {
+        <h1 id="account-title">{{ titles[mode()] }}</h1>
+        <p>
+          {{
+            mode() === 'login'
+              ? 'Entre para continuar sua jornada com a Pulso Industrial.'
+              : mode() === 'recover'
+                ? 'Informe a chave que você salvou ao criar sua conta.'
+                : 'Cadastre seus dados para acessar o painel industrial.'
+          }}
+        </p>
+        @for (stage of [mode()]; track stage) {
+          <form #form (submit)="submit($event, form)">
+            <fieldset [disabled]="busy()">
+              @if (stage === 'company') {
+                <label
+                  >Nome da empresa<input
+                    name="company"
+                    autocomplete="organization"
+                    maxlength="150"
+                    required
+                    placeholder="Sua empresa"
+                /></label>
+              }
+              <label for="account-email">E-mail</label>
+              <div class="field">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <path d="m3 6 9 6 9-6" />
+                </svg>
+                <input
+                  id="account-email"
+                  type="email"
+                  name="email"
+                  autocomplete="email"
+                  maxlength="254"
+                  required
+                  placeholder="operador@empresa.com"
+                />
+              </div>
+              @if (stage === 'recover') {
+                <label
+                  >Chave de recuperação<input
+                    name="key"
+                    required
+                    autocomplete="off"
+                    spellcheck="false"
+                /></label>
+              }
+              <label for="password">{{ stage === 'recover' ? 'Nova senha' : 'Senha' }}</label>
+              <div class="field password">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="10" width="16" height="12" rx="2" />
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+                </svg>
+                <input
+                  id="password"
+                  name="password"
+                  [type]="visible() ? 'text' : 'password'"
+                  [autocomplete]="stage === 'login' ? 'current-password' : 'new-password'"
+                  [minLength]="stage === 'login' ? 1 : 10"
+                  maxlength="256"
+                  required
+                  [placeholder]="
+                    stage === 'login' ? 'Digite sua senha' : 'Use pelo menos 10 caracteres'
+                  "
+                />
+                <button
+                  type="button"
+                  [attr.aria-label]="visible() ? 'Ocultar senha' : 'Mostrar senha'"
+                  [attr.aria-pressed]="visible()"
+                  (click)="visible.set(!visible())"
+                >
+                  {{ visible() ? 'Ocultar' : 'Mostrar' }}
+                </button>
+              </div>
+              @if (stage === 'login') {
+                <div class="options">
+                  <label><input type="checkbox" name="remember" /> Lembrar de mim</label
+                  ><button type="button" class="link" (click)="switchMode('recover')">
+                    Esqueci minha senha
+                  </button>
+                </div>
+              }
+              <button type="submit" class="primary">
+                {{ busy() ? 'Aguarde…' : actions[stage] }} <span aria-hidden="true">→</span>
+              </button>
+            </fieldset>
+          </form>
+        }
+        @if (mode() === 'login') {
+          <div class="separator">ou continue com</div>
+          @if (account.google()) {
+            <a class="secondary" href="/api/auth/google"><b class="g">G</b>Entrar com Google</a>
+          } @else {
+            <button class="secondary" disabled title="A integração Google aguarda configuração">
+              <b class="g" aria-hidden="true">G</b
+              ><span>Entrar com Google<em>Indisponível no momento</em></span>
+            </button>
+          }
+          <p class="signup">
+            Ainda não tem uma conta?
+            <button class="link" [disabled]="busy()" (click)="switchMode('register')">
+              Criar conta pessoal
+            </button>
+          </p>
+          <button class="business" [disabled]="busy()" (click)="switchMode('company')">
+            <i aria-hidden="true">+</i
+            ><span
+              ><strong>Representa uma empresa ou fazenda?</strong>Crie uma conta empresarial.</span
+            ><b>›</b>
+          </button>
+          <details class="privacy">
+            <summary>Privacidade e dados da conta</summary>
+            <p>
+              Seu e-mail identifica sua conta. O site usa um cookie para manter sua sessão ativa.
+            </p>
+          </details>
+        } @else {
+          <button class="link return" [disabled]="busy()" (click)="switchMode('login')">
+            Voltar para entrar
+          </button>
+        }
+      }
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+    </section>
+  </div>
+</main>

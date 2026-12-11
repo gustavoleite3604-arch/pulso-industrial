@@ -1,6 +1,13 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
+  flex: 1;
+}
+
+:host(.is-fullscreen) {
+  position: relative;
+  z-index: 9999;
 }
 
 .pump-viewer-root {
@@ -8,27 +15,59 @@
   flex-direction: column;
   gap: 8px;
   width: 100%;
+  flex: 1;
 }
 
 .canvas-stage {
   position: relative;
   width: 100%;
-  height: 228px;
+  flex: 1;
+  min-height: 242px;
   border-radius: 11px;
   overflow: hidden;
   background:
-    radial-gradient(circle at 52% 48%, rgba(28, 64, 110, 0.34) 0%, rgba(9, 16, 29, 0.94) 72%),
+    radial-gradient(circle at 52% 48%, rgba(28, 64, 110, 0.36) 0%, rgba(9, 16, 29, 0.95) 72%),
     #070d18;
-  border: 1px solid rgba(92, 138, 198, 0.24);
+  border: 1px solid rgba(92, 138, 198, 0.26);
   box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.55);
   user-select: none;
 }
 
 .pump-viewer-root.expanded .canvas-stage {
+  flex: none;
   height: 320px;
 }
 
+/* FULLSCREEN 3D INSPECTION MODE (NATIVE + VIEWPORT FALLBACK) */
+.pump-viewer-root.fullscreen,
+.pump-viewer-root:fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  background: #050a14;
+}
+
+.pump-viewer-root.fullscreen .canvas-stage,
+.pump-viewer-root:fullscreen .canvas-stage {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  border-radius: 0;
+  border: 0;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(30, 78, 138, 0.42) 0%, rgba(6, 12, 24, 0.98) 70%),
+    #040913;
+}
+
 .webgl-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -48,23 +87,72 @@
   right: 8px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
   z-index: 6;
   pointer-events: none;
 }
 
+.pump-viewer-root.fullscreen .hud-toolbar,
+.pump-viewer-root:fullscreen .hud-toolbar {
+  top: 16px;
+  left: 18px;
+  right: 18px;
+  gap: 7px;
+}
+
+.fs-asset-badge {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  margin-right: 6px;
+  border-radius: 8px;
+  background: rgba(8, 19, 35, 0.9);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  backdrop-filter: blur(10px);
+  color: #f1f5f9;
+  font-size: 12px;
+}
+
+.fs-asset-badge strong {
+  color: #ffbe55;
+  font-weight: 750;
+}
+
+.fs-asset-badge span {
+  color: #b7cce3;
+  font-size: 11px;
+}
+
+.hud-spacer {
+  flex: 1;
+}
+
 .hud-btn {
   pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 4px 8.5px;
   border-radius: 6px;
   border: 1px solid rgba(102, 148, 206, 0.28);
-  background: rgba(9, 18, 32, 0.82);
+  background: rgba(9, 18, 32, 0.84);
   backdrop-filter: blur(8px);
   color: #c5d6ec;
   font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.pump-viewer-root.fullscreen .hud-btn,
+.pump-viewer-root:fullscreen .hud-btn {
+  padding: 6px 11px;
+  font-size: 12px;
+  border-radius: 8px;
 }
 
 .hud-btn:hover {
@@ -80,8 +168,48 @@
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.42);
 }
 
+.hud-btn.expand-btn {
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #bae6fd;
+}
+
+.hud-btn.fullscreen-btn {
+  border-color: rgba(56, 189, 248, 0.6);
+  background: linear-gradient(180deg, rgba(14, 46, 78, 0.92), rgba(8, 25, 46, 0.94));
+  color: #e0f2fe;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+}
+
+.hud-btn.fullscreen-btn:hover {
+  border-color: #7dd3fc;
+  background: linear-gradient(180deg, rgba(20, 64, 108, 0.96), rgba(11, 35, 64, 0.98));
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.38);
+}
+
+.hud-btn.fullscreen-btn.active {
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.95), rgba(217, 119, 6, 0.95));
+  border-color: rgba(253, 224, 71, 0.75);
+  color: #160f04;
+}
+
+.fs-icon {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.pump-viewer-root.fullscreen .fs-icon,
+.pump-viewer-root:fullscreen .fs-icon {
+  width: 14px;
+  height: 14px;
+}
+
 .hud-btn.icon-only {
-  margin-left: auto;
   padding: 4px 8px;
   font-size: 12px;
 }
@@ -106,6 +234,13 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
   white-space: nowrap;
+}
+
+.pump-viewer-root.fullscreen .hotspot-pin,
+.pump-viewer-root:fullscreen .hotspot-pin {
+  padding: 4px 10px 4px 5px;
+  font-size: 12px;
+  gap: 6px;
 }
 
 .hotspot-pin:hover,
@@ -136,15 +271,27 @@
   justify-content: center;
 }
 
+.pump-viewer-root.fullscreen .pin-num,
+.pump-viewer-root:fullscreen .pin-num {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+
 .hotspot-pin.critical .pin-num {
   background: #f59e0b;
   color: #170f03;
 }
 
 .pin-label {
-  max-width: 86px;
+  max-width: 92px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pump-viewer-root.fullscreen .pin-label,
+.pump-viewer-root:fullscreen .pin-label {
+  max-width: 140px;
 }
 
 /* BOTTOM LIVE BAR ON CANVAS */
@@ -161,6 +308,13 @@
   pointer-events: none;
 }
 
+.pump-viewer-root.fullscreen .stage-bottom-bar,
+.pump-viewer-root:fullscreen .stage-bottom-bar {
+  left: 18px;
+  right: 18px;
+  bottom: 14px;
+}
+
 .live-hydraulics {
   display: inline-flex;
   align-items: center;
@@ -172,6 +326,12 @@
   font-size: 10.5px;
   color: #bed2ec;
   font-variant-numeric: tabular-nums;
+}
+
+.pump-viewer-root.fullscreen .live-hydraulics,
+.pump-viewer-root:fullscreen .live-hydraulics {
+  padding: 5px 13px;
+  font-size: 12px;
 }
 
 .live-hydraulics strong {
@@ -191,11 +351,33 @@
   border-radius: 999px;
 }
 
-/* PART SPECIFICATIONS DRAWER */
+.pump-viewer-root.fullscreen .orbit-hint,
+.pump-viewer-root:fullscreen .orbit-hint {
+  font-size: 11px;
+  padding: 4px 11px;
+}
+
+/* PART SPECIFICATIONS DRAWER (FLOATS AS GLASS DOCK IN FULLSCREEN) */
 .part-specs-box {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.pump-viewer-root.fullscreen .part-specs-box,
+.pump-viewer-root:fullscreen .part-specs-box {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  width: min(720px, calc(100vw - 36px));
+  z-index: 8;
+  padding: 10px;
+  border-radius: 13px;
+  background: rgba(6, 14, 27, 0.82);
+  border: 1px solid rgba(96, 152, 224, 0.28);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
 }
 
 .part-tabs {
@@ -221,6 +403,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   transition: all 0.15s ease;
+}
+
+.pump-viewer-root.fullscreen .part-tab,
+.pump-viewer-root:fullscreen .part-tab {
+  padding: 7px 8px;
+  font-size: 12px;
 }
 
 .part-tab:hover {
@@ -330,18 +518,18 @@
   color: #fb923c;
 }
 
-@media (max-width: 520px) {
-  .part-specs-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pin-label {
+@media (max-width: 680px) {
+  .fs-asset-badge span {
     display: none;
   }
 }
 
-.canvas-stage.photo-fallback {
-  background: url("/images/pump-overview.webp") center / cover;
-}
-.photo-fallback .webgl-canvas, .photo-fallback .hud-toolbar {
-  display: none;
+@media (max-width: 560px) {
+  .part-specs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pin-label,
+  .orbit-hint {
+    display: none;
+  }
 }

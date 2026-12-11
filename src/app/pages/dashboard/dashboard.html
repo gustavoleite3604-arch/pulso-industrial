@@ -1,5 +1,6 @@
 <div
   class="dashboard-shell"
+  [class.equipment-view]="activeNav() === 'equipamentos'"
   (document:keydown.escape)="
     mobileMenu.set(false); showNotificationsPanel.set(false); searchFocused.set(false)
   "
@@ -9,10 +10,10 @@
       <div class="header-top">
         <button type="button" class="brand" (click)="selectNav('dashboard')">
           <img
-            src="/images/logo-pulso-industrial.png"
+            src="/images/logo-pulso-gear.png"
             alt="Pulso Industrial"
-            width="480"
-            height="426"
+            width="1254"
+            height="1254"
           />
           <span class="brand-name" aria-hidden="true">Pulso <strong>Industrial</strong></span>
         </button>
@@ -161,16 +162,9 @@
         </nav>
 
         <div class="toolbar-actions">
-          <button
-            type="button"
-            class="operator-button"
-            [attr.aria-label]="operatorTooltip()"
-            (click)="profile.showModal()"
-          >
-            <span class="avatar">{{ operator().initials }}</span>
-            <span class="operator-name">{{ operator().fullName }}</span>
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#down" /></svg>
-          </button>
+          <a class="account-link" routerLink="/conta">{{
+            account.user() ? 'Minha conta' : 'Entrar ou Cadastrar'
+          }}</a>
           <div class="notif-wrap">
             <button
               type="button"
@@ -304,33 +298,15 @@
               </div>
               @switch (detailTab()) {
                 @case ('Visão geral') {
-                  @if (asset.id === 'eq-102') {
-                    <div class="pump-stage">
-                      <img
-                        src="/images/pump-overview.webp"
-                        alt="Motobomba com carcaça azul, acoplamento amarelo e motor elétrico vermelho"
-                        fetchpriority="high"
-                      />
-                      <button class="inspect" (click)="openAnomalyDetails()">
-                        <svg class="icon" aria-hidden="true"><use href="/icons.svg#eye" /></svg>
-                        Inspeção 3D
-                      </button>
-                      @for (part of parts; track part.id; let idx = $index) {
-                        <button
-                          [class]="'hotspot spot-' + idx"
-                          (click)="openAnomalyDetails(part.id)"
-                          [attr.aria-label]="'Inspecionar ' + part.name"
-                        >
-                          <b>{{ idx + 1 }}</b>{{ part.name }}
-                        </button>
-                      }
-                    </div>
-                  } @else {
-                    <div class="inner asset-sheet">
-                      <h3>{{ asset.name }}</h3>
-                      <ng-container *ngTemplateOutlet="assetReadings" />
-                    </div>
-                  }
+                  <app-pump-3d-viewer
+                    [assetId]="asset.id"
+                    [assetCode]="asset.code"
+                    [assetName]="asset.name"
+                    [tempLimit]="asset.tempLimit"
+                    [telemetry]="activeAsset3dTelemetry()"
+                    [initialPart]="asset.health === 'anomaly' ? 'seal_bearing' : 'suction_volute'"
+                    (inspectRequested)="openAssetInspector($event)"
+                  />
                 }
                 @case ('Histórico') {
                   <div class="inner asset-sheet">
@@ -364,11 +340,9 @@
                     </h3>
                     <p>{{ asset.name }}</p>
                     <ng-container *ngTemplateOutlet="assetReadings" />
-                    @if (asset.id === 'eq-102') {
-                      <button class="plain-btn" (click)="openAnomalyDetails()">
-                        Abrir ficha técnica completa
-                      </button>
-                    }
+                    <button class="plain-btn" (click)="openAssetInspector()">
+                      Abrir ficha técnica completa
+                    </button>
                   </div>
                 }
               }
@@ -499,7 +473,9 @@
             (change)="onAssetScopeChange($event)"
           >
             @for (asset of fleetAssets(); track asset.id) {
-              <option [value]="asset.id">{{ asset.code }}</option>
+              <option [value]="asset.id" [selected]="selectedAssetScope() === asset.id">
+                {{ asset.code }}
+              </option>
             }
           </select>
         </header>
@@ -554,84 +530,225 @@
       </section>
     }
     @if (activeNav() === 'equipamentos') {
-      <section class="panel subview-panel">
-        <header class="subview-header">
-          <div>
-            <h2>Frota de Equipamentos em Tempo Real ({{ filteredFleetAssets().length }})</h2>
-            <p>Clique em qualquer equipamento para focar seus sensores no painel principal.</p>
+      <div class="equipment-layout">
+        <section class="equipment-panel equipment-list" aria-labelledby="equipment-title">
+          <header>
+            <h1 id="equipment-title">Equipamentos</h1>
+            <p>
+              {{ fleetSummary().total }} monitorados · {{ fleetSummary().operational }} operacionais
+              · {{ fleetSummary().anomaly }}
+              {{ fleetSummary().anomaly === 1 ? 'crítico' : 'críticos' }}
+            </p>
+          </header>
+          <div class="equipment-controls">
+            <label class="equipment-search">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#search" /></svg>
+              <input
+                type="search"
+                placeholder="Buscar por nome ou código"
+                aria-label="Buscar por nome ou código"
+                [value]="equipmentQuery()"
+                (input)="equipmentQuery.set($any($event.target).value)"
+              />
+            </label>
+            <select
+              aria-label="Tipo de equipamento"
+              [value]="equipmentTypeFilter()"
+              (change)="equipmentTypeFilter.set($any($event.target).value)"
+            >
+              <option value="">Todos os tipos</option>
+              @for (type of equipmentTypes(); track type) {
+                <option [value]="type" [selected]="equipmentTypeFilter() === type">
+                  {{ type }}
+                </option>
+              }
+            </select>
+            <div class="equipment-filters" role="group" aria-label="Filtrar por status">
+              <button
+                type="button"
+                [attr.aria-pressed]="activeHealthFilter() === 'all'"
+                (click)="setHealthFilter('all')"
+              >
+                Todos {{ fleetSummary().total }}
+              </button>
+              <button
+                type="button"
+                [attr.aria-pressed]="activeHealthFilter() === 'operational'"
+                (click)="setHealthFilter('operational')"
+              >
+                Operacionais {{ fleetSummary().operational }}
+              </button>
+              <button
+                type="button"
+                [attr.aria-pressed]="activeHealthFilter() === 'anomaly'"
+                (click)="setHealthFilter('anomaly')"
+              >
+                Críticos {{ fleetSummary().anomaly }}
+              </button>
+            </div>
           </div>
-          <div class="filter-pills">
-            <button
-              type="button"
-              [class.active]="activeHealthFilter() === 'all'"
-              (click)="setHealthFilter('all')"
-            >
-              Todos ({{ fleetSummary().total }})
-            </button>
-            <button
-              type="button"
-              [class.active]="activeHealthFilter() === 'operational'"
-              (click)="setHealthFilter('operational')"
-            >
-              Operacionais ({{ fleetSummary().operational }})
-            </button>
-            <button
-              type="button"
-              [class.active]="activeHealthFilter() === 'anomaly'"
-              (click)="setHealthFilter('anomaly')"
-            >
-              Com Anomalia ({{ fleetSummary().anomaly }})
-            </button>
-            <button type="button" class="back-btn" (click)="selectNav('dashboard')">
-              ← Dashboard
-            </button>
-          </div>
-        </header>
-
-        <div class="fleet-grid">
-          @for (asset of filteredFleetAssets(); track asset.id) {
-            <article
-              class="fleet-card"
-              role="button"
-              tabindex="0"
-              (keydown.enter)="focusAssetFromSearch(asset)"
-              (keydown.space)="$event.preventDefault(); focusAssetFromSearch(asset)"
-              [class.anomaly]="asset.health === 'anomaly'"
-              (click)="focusAssetFromSearch(asset)"
-            >
-              <div class="fleet-card-head">
-                <div>
-                  <strong>{{ asset.code }}</strong>
-                  <small>{{ asset.name }}</small>
-                </div>
-                <span class="health-tag" [class]="asset.health">
-                  {{ asset.health === 'anomaly' ? 'Crítico' : 'Operacional' }}
-                </span>
+          <table class="equipment-table">
+            <thead>
+              <tr>
+                <th scope="col">Equipamento</th>
+                <th scope="col">Status</th>
+                <th scope="col">Temperatura</th>
+                <th scope="col">Vibração</th>
+                <th scope="col" aria-label="Detalhes"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (asset of filteredFleetAssets(); track asset.id) {
+                <tr [class.selected]="equipmentPreview()?.id === asset.id">
+                  <th scope="row">
+                    <button
+                      type="button"
+                      (click)="selectEquipment(asset)"
+                      [attr.aria-pressed]="equipmentPreview()?.id === asset.id"
+                      aria-controls="equipment-preview"
+                    >
+                      <svg class="icon" aria-hidden="true">
+                        <use [attr.href]="'/icons.svg#' + equipmentIcon(asset)" />
+                      </svg>
+                      {{ asset.code }}
+                    </button>
+                  </th>
+                  <td>
+                    <span class="health-tag" [class]="asset.health">{{
+                      equipmentHealthLabels[asset.health]
+                    }}</span>
+                  </td>
+                  <td>{{ equipmentNumber(asset.temperature) }} °C</td>
+                  <td>{{ equipmentNumber(asset.vibration, 2) }} mm/s</td>
+                  <td class="equipment-chevron" aria-hidden="true">›</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5">Nenhum equipamento corresponde aos filtros.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+        <section
+          class="equipment-panel equipment-detail"
+          id="equipment-preview"
+          aria-label="Detalhes do equipamento"
+        >
+          @if (equipmentPreview(); as asset) {
+            <header>
+              <div>
+                <h2>{{ asset.code }}</h2>
+                <p>{{ asset.name }}</p>
               </div>
-              <div class="fleet-stats">
-                <div>
-                  <span>Temp.</span>
-                  <strong [class.warn]="asset.temperature > asset.tempLimit">
-                    {{ asset.temperature.toFixed(1) }} °C
-                  </strong>
-                </div>
-                <div>
-                  <span>Vibração</span>
-                  <strong>{{ asset.vibration.toFixed(2) }} mm/s</strong>
-                </div>
-                <div>
-                  <span>Potência</span>
-                  <strong>{{ asset.powerKw.toFixed(1) }} kW</strong>
-                </div>
-                <div>
-                  <span>Eficiência</span>
-                  <strong>{{ asset.efficiencyPct.toFixed(1) }}%</strong>
-                </div>
+              <span class="health-tag" [class]="asset.health">{{
+                equipmentHealthLabels[asset.health]
+              }}</span>
+            </header>
+            <div class="equipment-visual">
+              @if (asset.id === 'eq-102') {
+                <img
+                  src="/images/equipment-motobomba.png"
+                  width="461"
+                  height="225"
+                  alt="Motobomba centrífuga azul com proteção amarela no acoplamento"
+                />
+              } @else {
+                <svg class="icon" aria-hidden="true">
+                  <use [attr.href]="'/icons.svg#' + equipmentIcon(asset)" />
+                </svg>
+              }
+            </div>
+            <dl class="equipment-metrics">
+              <div>
+                <dt>Temperatura</dt>
+                <dd>{{ equipmentNumber(asset.temperature) }} °C</dd>
               </div>
-            </article>
+              <div>
+                <dt>Vibração</dt>
+                <dd>{{ equipmentNumber(asset.vibration, 2) }} mm/s</dd>
+              </div>
+              <div>
+                <dt>Potência</dt>
+                <dd>{{ equipmentNumber(asset.powerKw) }} kW</dd>
+              </div>
+              <div>
+                <dt>Eficiência</dt>
+                <dd>{{ equipmentNumber(asset.efficiencyPct) }}%</dd>
+              </div>
+            </dl>
+            @if (asset.temperature > asset.tempLimit || asset.vibration > asset.vibLimit) {
+              <p class="equipment-warning">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle" /></svg>
+                {{
+                  asset.temperature > asset.tempLimit
+                    ? 'Temperatura acima do limite'
+                    : 'Vibração acima do limite'
+                }}
+              </p>
+            }
+            @if (equipmentChart(); as chart) {
+              <div class="equipment-chart">
+                <div><strong>Temperatura</strong><span>Leituras recentes</span></div>
+                <svg
+                  viewBox="0 0 360 151"
+                  preserveAspectRatio="none"
+                  role="img"
+                  [attr.aria-label]="'Histórico recente de temperatura de ' + asset.code"
+                >
+                  <defs>
+                    <linearGradient id="equipment-temperature-fill" x2="0" y2="1">
+                      <stop stop-color="#ff9800" stop-opacity=".5" />
+                      <stop offset="100%" stop-color="#ff9800" stop-opacity=".05" />
+                    </linearGradient>
+                  </defs>
+                  @for (line of chart.horizontalGridLines; track $index) {
+                    <line
+                      [attr.x1]="line.x1"
+                      [attr.x2]="line.x2"
+                      [attr.y1]="line.y1"
+                      [attr.y2]="line.y2"
+                    />
+                  }
+                  @for (label of chart.yAxisLabels; track label.y) {
+                    <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="end">
+                      {{ label.text }}°C
+                    </text>
+                  }
+                  @for (label of chart.xAxisLabels; track label.x) {
+                    <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle">
+                      {{ label.text }}
+                    </text>
+                  }
+                  <path [attr.d]="chart.areaPath" fill="url(#equipment-temperature-fill)" />
+                  <path
+                    [attr.d]="chart.linePath"
+                    fill="none"
+                    stroke="#ff9708"
+                    stroke-width="2"
+                    vector-effect="non-scaling-stroke"
+                  />
+                  <circle
+                    [attr.cx]="chart.endPoint.x"
+                    [attr.cy]="chart.endPoint.y"
+                    r="3.5"
+                    fill="#ff9708"
+                  />
+                </svg>
+              </div>
+            }
+            <button
+              class="equipment-monitor"
+              type="button"
+              (click)="openEquipmentMonitoring(asset)"
+            >
+              Abrir monitoramento <span aria-hidden="true">→</span>
+            </button>
+          } @else {
+            <p>Ajuste os filtros para ver os detalhes de um equipamento.</p>
           }
-        </div>
-      </section>
+        </section>
+      </div>
     }
 
     @if (activeNav() === 'analises') {
@@ -964,25 +1081,6 @@
       </button>
     </form>
   </dialog>
-  <dialog aria-label="Selecionar operador" #profile class="form-dialog">
-    <header>
-      <h2>Selecionar operador</h2>
-      <button class="round" aria-label="Fechar" (click)="profile.close()">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#close" /></svg>
-      </button>
-    </header>
-    @for (p of operatorProfiles; track p.id) {
-      <button class="profile-option" (click)="selectOperator(p); profile.close()">
-        <span class="avatar">{{ p.initials }}</span><span
-          ><strong>{{ p.fullName }}</strong
-          ><small>{{ p.roleLabel }}</small></span
-        >
-        @if (operator().id === p.id) {
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#check-ring" /></svg>
-        }
-      </button>
-    }
-  </dialog>
   <dialog aria-label="Ajuda do painel" #help class="form-dialog">
     <header>
       <h2>Ajuda do painel</h2>
@@ -1010,10 +1108,10 @@
     @if (showAnomalyModal()) {
       <div class="modal-head">
         <div>
-          <span class="critical-pill" [class.stabilized]="anomalyAlert().isResolved">
-            {{ anomalyAlert().severityBadge }}
+          <span class="critical-pill" [class.stabilized]="inspectedAsset().health !== 'anomaly'">
+            {{ inspectedAsset().health === 'anomaly' ? 'Alerta Crítico' : 'Operacional' }}
           </span>
-          <h3>{{ anomalyAlert().modalTitle }}</h3>
+          <h3>Inspeção 3D & Especificações — {{ inspectedAsset().code }}</h3>
         </div>
         <button
           type="button"
@@ -1025,10 +1123,21 @@
         </button>
       </div>
 
-      <p class="modal-note">{{ anomalyAlert().recommendation }}</p>
+      @if (inspectedAsset().id === primaryAnomalyAsset().id) {
+        <p class="modal-note">{{ anomalyAlert().recommendation }}</p>
+      } @else {
+        <p class="modal-note">
+          {{ inspectedAsset().name }} · Setor {{ inspectedAsset().sector }}. Opere os modos Raio-X,
+          Explodir e Térmico para inspecionar os subconjuntos em tempo real.
+        </p>
+      }
       <div class="modal-3d-layout">
         <div class="modal-3d-col">
           <app-pump-3d-viewer
+            [assetId]="inspectedAsset().id"
+            [assetCode]="inspectedAsset().code"
+            [assetName]="inspectedAsset().name"
+            [tempLimit]="inspectedAsset().tempLimit"
             [telemetry]="pump3dTelemetry()"
             [expanded]="true"
             [initialPart]="inspectedPart()"

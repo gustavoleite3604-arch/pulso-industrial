@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Dashboard } from './dashboard';
 import {
   buildDonutChartView,
@@ -14,6 +15,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Dashboard],
+      providers: [provideRouter([])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Dashboard);
@@ -27,14 +29,22 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     const el: HTMLElement = fixture.nativeElement;
     const brandImg = el.querySelector('.brand img') as HTMLImageElement | null;
     expect(brandImg).toBeTruthy();
-    expect(brandImg?.getAttribute('src')).toBe('/images/logo-pulso-industrial.png');
+    expect(brandImg?.getAttribute('src')).toBe('/images/logo-pulso-gear.png');
     expect(brandImg?.getAttribute('alt')).toBe('Pulso Industrial');
     expect(el.querySelectorAll('.dashboard-header nav button')).toHaveLength(9);
+    const accountLinks = el.querySelectorAll('.toolbar-actions a');
+    expect(accountLinks).toHaveLength(1);
+    expect(accountLinks[0].textContent?.trim()).toBe('Entrar ou Cadastrar');
+    expect(accountLinks[0].getAttribute('href')).toBe('/conta');
     expect(el.querySelectorAll('.shortcut-chip')).toHaveLength(5);
     expect(el.querySelector('.search-ai-btn')?.textContent).toContain('IA');
     expect(el.querySelector('.search-mic-btn')).toBeTruthy();
     expect(el.querySelectorAll('.kpi')).toHaveLength(4);
-    expect(el.querySelectorAll('.hotspot')).toHaveLength(4);
+    expect(el.querySelector('.pump-stage')).toBeNull();
+    expect(el.querySelector('img[src="/images/pump-overview.webp"]')).toBeNull();
+    expect(el.querySelector('app-pump-3d-viewer')).toBeTruthy();
+    expect(el.querySelectorAll('.hotspot-pin')).toHaveLength(4);
+    expect(el.querySelectorAll('.part-tabs .part-tab')).toHaveLength(4);
     expect(el.querySelectorAll('.alert-item')).toHaveLength(3);
     expect(el.querySelector('h1')?.textContent).toContain('Motobomba #102');
     expect(el.querySelector('.chart-heading')?.textContent).toContain('Temperatura (°C)');
@@ -66,6 +76,8 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     fixture.detectChanges();
     expect(el.querySelector('h1')?.textContent).toContain('Esteira #02');
     expect(el.querySelector('.pump-stage')).toBeNull();
+    expect(el.querySelector('app-pump-3d-viewer')).toBeTruthy();
+    expect(el.textContent).toContain('Roletes & Cinta');
     (el.querySelectorAll('.metric-tabs button')[2] as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(el.querySelector('.chart-heading')?.textContent).toContain('Carga (kW)');
@@ -90,11 +102,8 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     localStorage.removeItem('pulso-industrial.maintenance.v1');
   });
 
-  it('should switch 3D pump component specification tabs interactively', async () => {
+  it('should switch 3D pump component specification tabs interactively and render 3D models for other pumps', async () => {
     const el = fixture.nativeElement as HTMLElement;
-    (el.querySelector('.spot-1') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(el.querySelector('.part-detail-card')?.textContent).toContain('Ø 260 mm');
     const partTabs = el.querySelectorAll('.part-tabs .part-tab');
     expect(partTabs.length).toBe(4);
 
@@ -108,7 +117,46 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     (partTabs[1] as HTMLButtonElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(el.textContent).toContain('Ø 260 mm');
+    expect(el.querySelector('.part-detail-card')?.textContent).toContain('Ø 260 mm');
+
+    // Switch to Bomba #03 and verify its dedicated multistage 3D pump configuration
+    const chips = el.querySelectorAll('.shortcut-chip');
+    (chips[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('h1')?.textContent).toContain('Bomba #03');
+    expect(el.textContent).toContain('Estágios (4x)');
+
+    // Switch to Bomba #08 via search and verify its vertical in-line cooling tower 3D pump configuration
+    const search = el.querySelector('input[type=search]') as HTMLInputElement;
+    search.dispatchEvent(new Event('focus'));
+    search.value = 'Bomba #08';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector('.search-box')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('h1')?.textContent).toContain('Bomba #08');
+    expect(el.textContent).toContain('Voluta In-Line');
+  });
+
+  it('should toggle full-screen 3D visualization mode and exit with button or Escape', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const fsBtn = el.querySelector('.fullscreen-btn') as HTMLButtonElement;
+    expect(fsBtn).toBeTruthy();
+    expect(fsBtn.textContent).toContain('Tela cheia');
+    expect(el.querySelector('.pump-viewer-root.fullscreen')).toBeNull();
+
+    fsBtn.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.pump-viewer-root.fullscreen')).toBeTruthy();
+    expect(el.querySelector('.fs-asset-badge')?.textContent).toContain('Motobomba #102');
+    expect(fsBtn.textContent).toContain('Sair da tela cheia');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.pump-viewer-root.fullscreen')).toBeNull();
+    expect(fsBtn.textContent).toContain('Tela cheia');
   });
 
   it('should advance live telemetry readings when simulation steps forward', async () => {

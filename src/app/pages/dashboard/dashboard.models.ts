@@ -32,13 +32,6 @@ export interface PromoCardConfig {
   readonly subtitleLines: readonly string[];
 }
 
-export interface OperatorProfile {
-  readonly id: string;
-  readonly fullName: string;
-  readonly roleLabel: string;
-  readonly initials: string;
-}
-
 export interface PlantUnitOption {
   readonly id: string;
   readonly label: string;

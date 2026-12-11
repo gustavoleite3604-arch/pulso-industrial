@@ -1,3 +1,5 @@
+import { RouterLink } from '@angular/router';
+import { AccountSession } from '../../account-session';
 import {
   Component,
   DestroyRef,
@@ -29,7 +31,6 @@ import {
   KpiCardView,
   NavItem,
   NavTabId,
-  OperatorProfile,
   PerformanceBarSample,
   PerformanceMetricData,
   PerformanceMetricView,
@@ -41,6 +42,7 @@ import {
   TimeRangeKey,
 } from './dashboard.models';
 import { Pump3dViewer } from './pump-3d-viewer/pump-3d-viewer';
+import { getAsset3dCatalogEntry } from './pump-3d-viewer/pump-3d-catalog';
 import { NgTemplateOutlet } from '@angular/common';
 import type { PumpPartId } from './pump-3d-viewer/pump-3d-viewer.models';
 import {
@@ -103,11 +105,12 @@ const visitsKey = 'pulso-industrial.maintenance.v1';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [Pump3dViewer, NgTemplateOutlet],
+  imports: [Pump3dViewer, NgTemplateOutlet, RouterLink],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
 })
 export class Dashboard {
+  protected readonly account = inject(AccountSession);
   private readonly destroyRef = inject(DestroyRef);
   private readonly inspector = viewChild.required<ElementRef<HTMLDialogElement>>('inspector');
   private nextHistorySample = Date.now() + sampleIntervalMs;
@@ -161,7 +164,6 @@ export class Dashboard {
   protected readonly alertSeverityFilter = signal<'all' | 'critical' | 'warning' | 'info'>('all');
   protected readonly showAnomalyModal = signal<boolean>(false);
   protected readonly showNotificationsPanel = signal<boolean>(false);
-  protected readonly showOperatorMenu = signal<boolean>(false);
   protected readonly showPlantMenu = signal<boolean>(false);
 
   // Live Engine Controls
@@ -193,29 +195,6 @@ export class Dashboard {
     title: 'Indústria',
     subtitleLines: ['mais conectada,', 'mais eficiente.'],
   });
-
-  protected readonly operatorProfiles: readonly OperatorProfile[] = [
-    {
-      id: 'op-1',
-      fullName: 'João Dias',
-      roleLabel: 'Operador Industrial',
-      initials: 'JD',
-    },
-    {
-      id: 'op-2',
-      fullName: 'Marina Costa',
-      roleLabel: 'Eng. de Manutenção',
-      initials: 'MC',
-    },
-    {
-      id: 'op-3',
-      fullName: 'Carlos Mendes',
-      roleLabel: 'Supervisor de Planta',
-      initials: 'CM',
-    },
-  ];
-
-  protected readonly operator = signal<OperatorProfile>(this.operatorProfiles[0]);
 
   protected readonly plantUnits: readonly PlantUnitOption[] = [
     { id: 'unit-sp1', label: 'Unidade Monitorada', cityState: 'Planta São Paulo #01' },
@@ -499,6 +478,7 @@ export class Dashboard {
   constructor() {
     // Run live timers strictly in the browser after hydration so SSR prerendering never hangs
     afterNextRender(() => {
+      void this.account.refresh().catch(() => {});
       this.nowDate.set(new Date());
       try {
         const stored: unknown = JSON.parse(localStorage.getItem(visitsKey) ?? '[]');
@@ -574,10 +554,6 @@ export class Dashboard {
     return sec <= 1 ? 'Atualizado agora' : `Atualizado há ${sec}s`;
   });
 
-  protected readonly operatorTooltip = computed<string>(
-    () => `${this.operator().fullName} — ${this.operator().roleLabel}`,
-  );
-
   protected readonly notificationsAriaLabel = computed<string>(
     () => `Notificações (${this.unacknowledgedAlertsCount()} alertas ativos)`,
   );
@@ -603,7 +579,8 @@ export class Dashboard {
     return this.fleetAssets()
       .filter((asset) => {
         const extra = asset.id === 'eq-102' ? 'motor utilidades' : '';
-        const haystack = `${asset.code} ${asset.name} ${asset.sector} ${asset.id} ${extra}`.toLowerCase();
+        const haystack =
+          `${asset.code} ${asset.name} ${asset.sector} ${asset.id} ${extra}`.toLowerCase();
         return tokens.every((token) => haystack.includes(token));
       })
       .slice(0, 5);
@@ -922,12 +899,18 @@ export class Dashboard {
     );
   });
 
-  protected readonly pump3dTelemetry = computed<PumpLiveTelemetryInput>(() => {
-    const asset = this.primaryAnomalyAsset();
-    const loadRatio = asset.powerKw / 48.0;
+  protected readonly inspectedAssetId = signal<string>('eq-102');
+
+  protected readonly inspectedAsset = computed<EquipmentAsset>(() => {
+    const id = this.inspectedAssetId();
+    return this.fleetAssets().find((a) => a.id === id) ?? this.primaryAnomalyAsset();
+  });
+
+  private computeAsset3dTelemetry(asset: EquipmentAsset): PumpLiveTelemetryInput {
+    const loadRatio = Math.max(0.32, asset.powerKw / 48.0);
     const flowRateM3h = roundCoord(184.6 * loadRatio * (asset.efficiencyPct / 89.4));
     const headPressureBar = roundCoord(6.42 * (0.85 + 0.15 * loadRatio));
-    const rpm = Math.round(2940 + (asset.powerKw - 48.0) * 7);
+    const rpm = Math.max(600, Math.round(2940 + (asset.powerKw - 48.0) * 7));
 
     return {
       temperatureC: asset.temperature,
@@ -940,61 +923,25 @@ export class Dashboard {
       rpm,
       isAnomaly: asset.health === 'anomaly',
     };
-  });
+  }
+
+  protected readonly activeAsset3dTelemetry = computed<PumpLiveTelemetryInput>(() =>
+    this.computeAsset3dTelemetry(this.activeAsset()),
+  );
+
+  protected readonly pump3dTelemetry = computed<PumpLiveTelemetryInput>(() =>
+    this.computeAsset3dTelemetry(this.inspectedAsset()),
+  );
 
   protected readonly pumpTechnicalDatasheet = computed<readonly PumpTechnicalSpecGroup[]>(() => {
-    const t = this.pump3dTelemetry();
-    const asset = this.primaryAnomalyAsset();
-
-    return [
-      {
-        id: 'spec-hyd',
-        category: 'Hidráulica & Processo',
-        items: [
-          { label: 'Modelo / Série', value: 'KSB MegaCPK 100-250' },
-          { label: 'Vazão em Operação', value: `${t.flowRateM3h.toFixed(1)} m³/h (Nom. 190 m³/h)` },
-          {
-            label: 'Pressão / Altura Man.',
-            value: `${t.headPressureBar.toFixed(2)} bar (${(t.headPressureBar * 10.197).toFixed(1)} mca)`,
-          },
-          { label: 'Bocais (DIN EN 1092)', value: 'Sucção DN100 • Recalque DN80 • PN16' },
-        ],
-      },
-      {
-        id: 'spec-mech',
-        category: 'Conjunto Rotativo & Materiais',
-        items: [
-          { label: 'Carcaça Voluta', value: 'Ferro Fundido Nodular GGG-40' },
-          { label: 'Rotor Centrífugo', value: 'Fechado Ø 260 mm • 7 Pás • Inox 316L' },
-          { label: 'Selo Mecânico', value: 'Cartucho SiC / SiC / Viton (API 682)' },
-          {
-            label: 'Temp. Mancal / Selo',
-            value: `${asset.temperature.toFixed(1)} °C (Máx. ${asset.tempLimit.toFixed(0)} °C)`,
-            isAlert: t.isAnomaly,
-          },
-        ],
-      },
-      {
-        id: 'spec-elec',
-        category: 'Motorização & Vibração',
-        items: [
-          { label: 'Motor Acoplado', value: 'WEG W22 IE4 • Carcaça 225S/M • IP66' },
-          {
-            label: 'Potência / Rotação',
-            value: `${t.powerKw.toFixed(1)} kW (65 cv) • ${t.rpm} RPM`,
-          },
-          {
-            label: 'Corrente / Rendimento',
-            value: `${t.currentAmp.toFixed(1)} A • ${t.efficiencyPct.toFixed(1)}%`,
-          },
-          {
-            label: 'Vibração Global RMS',
-            value: `${t.vibrationMms.toFixed(2)} mm/s (ISO 10816)`,
-            isAlert: t.vibrationMms > 5.0,
-          },
-        ],
-      },
-    ];
+    const asset = this.inspectedAsset();
+    return getAsset3dCatalogEntry(
+      asset.id,
+      asset.code,
+      asset.name,
+      this.pump3dTelemetry(),
+      asset.tempLimit,
+    ).datasheet;
   });
 
   protected readonly anomalyAlert = computed<AnomalyAlertView>(() => {
@@ -1066,23 +1013,99 @@ export class Dashboard {
   );
 
   protected readonly filteredFleetAssets = computed<readonly EquipmentAsset[]>(() => {
-    const query = this.searchQuery().trim().toLowerCase();
+    const query = this.normalizeEquipmentSearch(this.equipmentQuery());
     const health = this.activeHealthFilter();
+    const type = this.equipmentTypeFilter();
 
     return this.fleetAssets().filter((asset) => {
-      if (health !== 'all' && asset.health !== health) {
-        return false;
-      }
-      if (!query) {
-        return true;
-      }
       return (
-        asset.code.toLowerCase().includes(query) ||
-        asset.name.toLowerCase().includes(query) ||
-        asset.sector.toLowerCase().includes(query)
+        (health === 'all' || asset.health === health) &&
+        (!type || this.equipmentType(asset) === type) &&
+        this.normalizeEquipmentSearch(`${asset.code} ${asset.name} ${asset.id}`).includes(query)
       );
     });
   });
+
+  protected readonly equipmentQuery = signal('');
+  protected readonly equipmentTypeFilter = signal('');
+  protected readonly equipmentTypes = computed(() =>
+    [...new Set(this.fleetAssets().map((asset) => this.equipmentType(asset)))].sort(),
+  );
+  protected readonly equipmentPreview = computed<EquipmentAsset | undefined>(
+    () =>
+      this.filteredFleetAssets().find((asset) => asset.id === this.selectedAssetScope()) ??
+      this.filteredFleetAssets()[0],
+  );
+  protected readonly equipmentHealthLabels: Record<EquipmentHealth, string> = {
+    operational: 'Operacional',
+    anomaly: 'Crítico',
+    maintenance: 'Em manutenção',
+    offline: 'Offline',
+  };
+  protected readonly equipmentChart = computed(() => {
+    const asset = this.equipmentPreview();
+    if (!asset) return null;
+    const samples = (
+      asset.id === this.selectedAssetScope()
+        ? this.liveTempSamples()
+        : seedAssetSeries(INITIAL_TEMP_VALUES, asset.temperature, this.nowDate().getTime())
+    ).slice(-12);
+    const readings = samples.map((sample) => sample.value);
+    const min = Math.floor((Math.min(...readings) - 1) / 2) * 2;
+    const step = Math.max(2, Math.ceil((Math.max(...readings) - min + 1) / 4));
+    return buildTelemetryChartView({
+      ...this.telemetryChartsView()[0],
+      yLabelX: 29,
+      warningThreshold: asset.tempLimit - 3,
+      criticalThreshold: asset.tempLimit,
+      yMin: min,
+      yMax: min + step * 4,
+      yTicks: Array.from({ length: 5 }, (_, index) => min + step * (4 - index)),
+      xLabels: [samples[0].timestamp, samples[5].timestamp, samples[11].timestamp],
+      samples,
+    });
+  });
+
+  protected equipmentType(asset: EquipmentAsset): string {
+    const [type] = asset.code.split(' ');
+    return type === 'Motobomba' ? 'Bomba' : type;
+  }
+
+  protected equipmentIcon(asset: EquipmentAsset): string {
+    const icons: Record<string, string> = {
+      Bomba: 'pump-chip',
+      Motor: 'monitor',
+      Compressor: 'factory',
+      Turbina: 'gear',
+      Exaustor: 'pulse',
+      Esteira: 'trend-up',
+      Gerador: 'bolt',
+    };
+    return icons[this.equipmentType(asset)] ?? 'gear';
+  }
+
+  protected equipmentNumber(value: number, decimals = 1): string {
+    return value.toFixed(decimals).replace('.', ',');
+  }
+
+  protected selectEquipment(asset: EquipmentAsset): void {
+    if (this.selectedAssetScope() === asset.id) return;
+    this.selectedAssetScope.set(asset.id);
+    this.loadScopedSeriesForAsset(asset);
+  }
+
+  protected openEquipmentMonitoring(asset: EquipmentAsset): void {
+    this.selectEquipment(asset);
+    this.selectNav('monitoramento');
+  }
+
+  private normalizeEquipmentSearch(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .trim()
+      .toLowerCase();
+  }
 
   // =========================================================================
   // REAL-TIME PHYSICS & TELEMETRY SIMULATION STEP
@@ -1242,11 +1265,14 @@ export class Dashboard {
   // INTERACTIVE UI HANDLERS
   // =========================================================================
   protected selectNav(id: NavTabId): void {
+    if (id === 'equipamentos') {
+      this.equipmentQuery.set('');
+      this.equipmentTypeFilter.set('');
+    }
     this.activeNav.set(id);
     this.mobileMenu.set(false);
     this.searchQuery.set('');
     this.showNotificationsPanel.set(false);
-    this.showOperatorMenu.set(false);
     this.showPlantMenu.set(false);
   }
 
@@ -1341,7 +1367,8 @@ export class Dashboard {
   }
 
   protected triggerVoiceSearch(inputEl: HTMLInputElement): void {
-    const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
+    const win =
+      typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
     const SpeechRec = (win?.['SpeechRecognition'] ?? win?.['webkitSpeechRecognition']) as
       | (new () => {
           lang: string;
@@ -1449,7 +1476,7 @@ export class Dashboard {
       return;
     }
     this.activeHealthFilter.set(filterHealth);
-    this.activeNav.set('equipamentos');
+    this.selectNav('equipamentos');
   }
 
   // Interactive SVG Chart Mouse Tracking
@@ -1488,7 +1515,19 @@ export class Dashboard {
   }
 
   // Anomaly Mitigation / Simulation & Alerts Management
+  protected openAssetInspector(part?: PumpPartId): void {
+    const current = this.activeAsset();
+    this.inspectedAssetId.set(current.id);
+    this.inspectedPart.set(
+      part ?? (current.health === 'anomaly' ? 'seal_bearing' : 'suction_volute'),
+    );
+    this.showNotificationsPanel.set(false);
+    this.showAnomalyModal.set(true);
+    this.inspector().nativeElement.showModal();
+  }
+
   protected openAnomalyDetails(part: PumpPartId = 'seal_bearing'): void {
+    this.inspectedAssetId.set(this.primaryAnomalyAsset().id);
     this.inspectedPart.set(part);
     this.showNotificationsPanel.set(false);
     this.showAnomalyModal.set(true);
@@ -1550,30 +1589,17 @@ export class Dashboard {
 
   protected toggleNotificationsPanel(): void {
     this.showNotificationsPanel.update((open) => !open);
-    this.showOperatorMenu.set(false);
-    this.showPlantMenu.set(false);
-  }
-
-  protected toggleOperatorMenu(): void {
-    this.showOperatorMenu.update((open) => !open);
-    this.showNotificationsPanel.set(false);
     this.showPlantMenu.set(false);
   }
 
   protected togglePlantMenu(): void {
     this.showPlantMenu.update((open) => !open);
     this.showNotificationsPanel.set(false);
-    this.showOperatorMenu.set(false);
   }
 
   protected selectPlantUnit(unit: PlantUnitOption): void {
     this.selectedPlant.set(unit);
     this.showPlantMenu.set(false);
-  }
-
-  protected selectOperator(profile: OperatorProfile): void {
-    this.operator.set(profile);
-    this.showOperatorMenu.set(false);
   }
 
   protected acknowledgeAlert(alertId: string, event?: Event): void {

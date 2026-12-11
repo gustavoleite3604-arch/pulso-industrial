@@ -1,8 +1,20 @@
-<div class="pump-viewer-root" [class.expanded]="expanded()">
+<div
+  #rootEl
+  class="pump-viewer-root"
+  [class.expanded]="expanded()"
+  [class.fullscreen]="isFullscreen()"
+>
   <!-- 3D CANVAS STAGE -->
-  <div class="canvas-stage" [class.photo-fallback]="photoFallback()" #stageEl>
+  <div class="canvas-stage" #stageEl>
     <!-- Top HUD Mode Controls -->
     <div class="hud-toolbar" role="toolbar" aria-label="Modos de visualização 3D">
+      @if (isFullscreen()) {
+        <div class="fs-asset-badge">
+          <strong>{{ assetCode() }}</strong>
+          <span>{{ assetName() }}</span>
+        </div>
+      }
+
       <button
         type="button"
         class="hud-btn"
@@ -17,7 +29,7 @@
         class="hud-btn"
         [class.active]="viewMode() === 'xray'"
         (click)="setMode('xray')"
-        title="Ver rotor interno em Raio-X"
+        title="Ver componentes internos em Raio-X"
       >
         Raio-X
       </button>
@@ -26,7 +38,7 @@
         class="hud-btn"
         [class.active]="viewMode() === 'exploded'"
         (click)="setMode('exploded')"
-        title="Separar peças da motobomba (Vista Explodida)"
+        title="Separar peças do equipamento (Vista Explodida)"
       >
         Explodir
       </button>
@@ -39,6 +51,32 @@
       >
         Térmico
       </button>
+
+      <div class="hud-spacer"></div>
+
+      @if (isFullscreen()) {
+        <button
+          type="button"
+          class="hud-btn"
+          [class.active]="showFullscreenSpecs()"
+          (click)="toggleFullscreenSpecs()"
+          title="Mostrar ou ocultar painel de peças"
+        >
+          {{ showFullscreenSpecs() ? 'Ocultar peças' : 'Mostrar peças' }}
+        </button>
+      }
+
+      @if (!expanded() && !isFullscreen()) {
+        <button
+          type="button"
+          class="hud-btn expand-btn"
+          (click)="inspectRequested.emit(selectedPartId())"
+          title="Abrir ficha técnica completa"
+        >
+          Ficha 3D
+        </button>
+      }
+
       <button
         type="button"
         class="hud-btn icon-only"
@@ -48,10 +86,37 @@
       >
         ⟲
       </button>
+
+      <button
+        type="button"
+        class="hud-btn fullscreen-btn"
+        [class.active]="isFullscreen()"
+        [attr.aria-pressed]="isFullscreen()"
+        [attr.aria-label]="isFullscreen() ? 'Sair da tela cheia' : 'Preencher tela completa'"
+        [title]="isFullscreen() ? 'Sair da tela cheia (Esc)' : 'Preencher a tela completa'"
+        (click)="toggleFullscreen()"
+      >
+        @if (isFullscreen()) {
+          <svg class="fs-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" />
+          </svg>
+          <span>Sair da tela cheia</span>
+        } @else {
+          <svg class="fs-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7M3 9V3h6m12 12v6h-6" />
+          </svg>
+          <span>Tela cheia</span>
+        }
+      </button>
     </div>
 
     <!-- WebGL Canvas -->
-    <canvas #canvasEl class="webgl-canvas" aria-label="Modelo 3D interativo da Bomba Centrífuga"></canvas>
+    <canvas
+      #canvasEl
+      class="webgl-canvas"
+      [attr.aria-label]="catalogEntry().ariaLabel"
+      (dblclick)="toggleFullscreen()"
+    ></canvas>
 
     <!-- 3D Projected Interactive Hotspot Pins -->
     @for (spot of projectedHotspots(); track spot.id) {
@@ -76,60 +141,69 @@
     <!-- Bottom Live Telemetry HUD Overlay -->
     <div class="stage-bottom-bar">
       <div class="live-hydraulics">
-        <span><strong>{{ telemetry().flowRateM3h.toFixed(1) }}</strong> m³/h</span>
-        <span class="sep">•</span>
-        <span><strong>{{ telemetry().headPressureBar.toFixed(2) }}</strong> bar</span>
-        <span class="sep">•</span>
-        <span><strong>{{ telemetry().rpm }}</strong> RPM</span>
+        @for (metric of hudMetrics(); track $index; let last = $last) {
+          <span><strong>{{ metric.value }}</strong> {{ metric.unit }}</span>
+          @if (!last) {
+            <span class="sep">•</span>
+          }
+        }
       </div>
-      <span class="orbit-hint">{{ photoFallback() ? 'Vista fotográfica' : 'Arraste para girar · Role para ampliar' }}</span>
+      <span class="orbit-hint">
+        {{
+          isFullscreen()
+            ? 'Arraste para girar · Role para ampliar · Esc para sair'
+            : 'Arraste para girar · Role para ampliar · Duplo clique para tela cheia'
+        }}
+      </span>
     </div>
   </div>
 
   <!-- TECHNICAL SPECIFICATIONS PANEL FOR SELECTED 3D PART -->
-  <div class="part-specs-box">
-    <div class="part-tabs" role="tablist" aria-label="Componentes da motobomba">
-      @for (part of hotspotsConfig(); track part.id) {
-        <button
-          type="button"
-          role="tab"
-          class="part-tab"
-          [class.active]="selectedPartId() === part.id"
-          [class.critical]="part.status === 'critical'"
-          [attr.aria-selected]="selectedPartId() === part.id"
-          (click)="selectPart(part.id)"
-        >
-          <span class="tab-badge">{{ part.badgeNumber }}</span>
-          <span>{{ part.title }}</span>
-        </button>
+  @if (!isFullscreen() || showFullscreenSpecs()) {
+    <div class="part-specs-box">
+      <div class="part-tabs" role="tablist" aria-label="Componentes do equipamento 3D">
+        @for (part of hotspotsConfig(); track part.id) {
+          <button
+            type="button"
+            role="tab"
+            class="part-tab"
+            [class.active]="selectedPartId() === part.id"
+            [class.critical]="part.status === 'critical'"
+            [attr.aria-selected]="selectedPartId() === part.id"
+            (click)="selectPart(part.id)"
+          >
+            <span class="tab-badge">{{ part.badgeNumber }}</span>
+            <span>{{ part.title }}</span>
+          </button>
+        }
+      </div>
+
+      @if (selectedPartSpec(); as activePart) {
+        <div class="part-detail-card">
+          <div class="part-detail-head">
+            <div>
+              <strong>{{ activePart.title }} — {{ activePart.subtitle }}</strong>
+              <small>Material: {{ activePart.material }}</small>
+            </div>
+            <span class="part-status-pill" [class]="activePart.status">
+              @switch (activePart.status) {
+                @case ('critical') { Superaquecimento }
+                @case ('warning') { Atenção }
+                @default { Nominal }
+              }
+            </span>
+          </div>
+
+          <div class="part-specs-grid">
+            @for (spec of activePart.specs; track spec.label) {
+              <div class="spec-cell">
+                <span class="spec-lbl">{{ spec.label }}</span>
+                <strong class="spec-val" [class.alert]="spec.isAlert">{{ spec.value }}</strong>
+              </div>
+            }
+          </div>
+        </div>
       }
     </div>
-
-    @if (selectedPartSpec(); as activePart) {
-      <div class="part-detail-card">
-        <div class="part-detail-head">
-          <div>
-            <strong>{{ activePart.title }} — {{ activePart.subtitle }}</strong>
-            <small>Material: {{ activePart.material }}</small>
-          </div>
-          <span class="part-status-pill" [class]="activePart.status">
-            @switch (activePart.status) {
-              @case ('critical') { Superaquecimento }
-              @case ('warning') { Atenção }
-              @default { Nominal }
-            }
-          </span>
-        </div>
-
-        <div class="part-specs-grid">
-          @for (spec of activePart.specs; track spec.label) {
-            <div class="spec-cell">
-              <span class="spec-lbl">{{ spec.label }}</span>
-              <strong class="spec-val" [class.alert]="spec.isAlert">{{ spec.value }}</strong>
-            </div>
-          }
-        </div>
-      </div>
-    }
-  </div>
+  }
 </div>
