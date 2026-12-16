@@ -7,6 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:telemetry": "node --test tests/telemetry.test.mjs",
+    "simulate:sensors": "node scripts/simulate-sensors.mjs",
     "serve:ssr:pulso-industrial": "node dist/pulso-industrial/server/server.mjs"
   },
   "private": true,

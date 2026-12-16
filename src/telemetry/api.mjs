@@ -1,0 +1,250 @@
+import express from 'express';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import catalog from './assets.json' with { type: 'json' };
+
+const devices = new Map(catalog.map((asset) => [asset.id, asset]));
+const units = new Set(['unit-sp1', 'unit-cp2', 'unit-rj3']);
+const hour = 3_600_000;
+const hash = (value) => createHash('sha256').update(value).digest();
+const isoMillis = (value) =>
+  typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value)
+    ? Date.parse(value)
+    : NaN;
+const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+
+export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
+  if (mode !== 'demo' && mode !== 'integrated') throw new Error('PULSO_TELEMETRY_MODE inválido.');
+  const router = express.Router();
+  let db;
+
+  function database() {
+    if (db) return db;
+    const dir = directory || process.env.PULSO_DATA_DIR || '.pulso-data';
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+    const connection = new DatabaseSync(join(dir, 'telemetry.sqlite'));
+    try {
+      connection.exec(`
+        PRAGMA busy_timeout = 5000;
+        PRAGMA journal_mode = WAL;
+        CREATE TABLE IF NOT EXISTS readings (
+          unitId TEXT NOT NULL, assetId TEXT NOT NULL, recordedAt INTEGER NOT NULL,
+          temperatureC REAL NOT NULL, vibrationMms REAL NOT NULL, source TEXT NOT NULL,
+          PRIMARY KEY (unitId, assetId, recordedAt)
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS alerts (
+          id INTEGER PRIMARY KEY, unitId TEXT NOT NULL, assetId TEXT NOT NULL,
+          metric TEXT NOT NULL, value REAL NOT NULL, threshold REAL NOT NULL,
+          source TEXT NOT NULL, openedAt INTEGER NOT NULL, closedAt INTEGER
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS open_alert
+          ON alerts(unitId, assetId, metric) WHERE closedAt IS NULL;
+        CREATE INDEX IF NOT EXISTS alert_feed ON alerts(unitId, openedAt DESC, id DESC);
+      `);
+    } catch (error) {
+      connection.close();
+      throw error;
+    }
+    db = connection;
+    return db;
+  }
+
+  function latest(unitId, assetId) {
+    return database()
+      .prepare(
+        'SELECT * FROM readings WHERE unitId=? AND assetId=? ORDER BY recordedAt DESC LIMIT 1',
+      )
+      .get(unitId, assetId);
+  }
+
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  router.post(
+    '/readings',
+    (req, res, next) => {
+      if (mode !== 'integrated' || !token)
+        return res.status(503).json({ error: 'Ingestão desabilitada.' });
+      if (!timingSafeEqual(hash(req.get('authorization') || ''), hash('Bearer ' + token)))
+        return res.status(401).json({ error: 'Credencial de sensor inválida.' });
+      if (!req.is('application/json'))
+        return res.status(415).json({ error: 'Use application/json.' });
+      next();
+    },
+    express.json({ limit: '4kb' }),
+    (req, res) => {
+      const {
+        unitId,
+        assetId,
+        recordedAt,
+        temperatureC,
+        vibrationMms,
+        source = 'sensor',
+      } = req.body ?? {};
+      const timestamp = isoMillis(recordedAt);
+      const asset = devices.get(assetId);
+      if (
+        !units.has(unitId) ||
+        !asset ||
+        !inRange(timestamp, 0, Date.now() + 60_000) ||
+        !inRange(temperatureC, -50, 500) ||
+        !inRange(vibrationMms, 0, 200) ||
+        !['sensor', 'simulator'].includes(source)
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'Unidade, ativo, data UTC, origem ou leitura inválida.' });
+      }
+
+      const connection = database();
+      connection.exec('BEGIN IMMEDIATE');
+      try {
+        const previous = latest(unitId, assetId);
+        const existing = connection
+          .prepare('SELECT * FROM readings WHERE unitId=? AND assetId=? AND recordedAt=?')
+          .get(unitId, assetId, timestamp);
+        if (existing) {
+          connection.exec('COMMIT');
+          if (
+            existing.temperatureC !== temperatureC ||
+            existing.vibrationMms !== vibrationMms ||
+            existing.source !== source
+          )
+            return res.status(409).json({ error: 'Já existe outra leitura neste instante.' });
+          return res.json({ duplicate: true });
+        }
+
+        connection
+          .prepare('INSERT INTO readings VALUES (?,?,?,?,?,?)')
+          .run(unitId, assetId, timestamp, temperatureC, vibrationMms, source);
+
+        // Backfill populates history without changing the current alert state.
+        if (!previous || timestamp > previous.recordedAt) {
+          for (const [metric, value, threshold] of [
+            ['temperatureC', temperatureC, asset.tempLimit],
+            ['vibrationMms', vibrationMms, asset.vibLimit],
+          ]) {
+            if (value > threshold) {
+              connection
+                .prepare(
+                  `
+              INSERT OR IGNORE INTO alerts (unitId,assetId,metric,value,threshold,source,openedAt)
+              VALUES (?,?,?,?,?,?,?)
+            `,
+                )
+                .run(unitId, assetId, metric, value, threshold, source, timestamp);
+            } else {
+              connection
+                .prepare(
+                  `
+              UPDATE alerts SET closedAt=? WHERE unitId=? AND assetId=? AND metric=? AND closedAt IS NULL
+            `,
+                )
+                .run(timestamp, unitId, assetId, metric);
+            }
+          }
+        }
+        connection.exec('COMMIT');
+        return res.status(201).json({ duplicate: false });
+      } catch (error) {
+        if (connection.isTransaction) connection.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  );
+
+  router.get('/history', (req, res) => {
+    const { unitId, assetId, from, to, limit = '500' } = req.query;
+    const now = Date.now();
+    const start = from === undefined ? now - 24 * hour : isoMillis(from);
+    const end = to === undefined ? now + 60_001 : isoMillis(to);
+    const count = Number(limit);
+    if (
+      !units.has(unitId) ||
+      !devices.has(assetId) ||
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      end <= start ||
+      typeof limit !== 'string' ||
+      !Number.isInteger(count) ||
+      !inRange(count, 1, 1000)
+    )
+      return res.status(400).json({ error: 'Unidade, ativo, intervalo UTC ou limite inválido.' });
+
+    const readings = database()
+      .prepare(
+        `
+      SELECT * FROM readings WHERE unitId=? AND assetId=? AND recordedAt>=? AND recordedAt<?
+      ORDER BY recordedAt ASC LIMIT ?
+    `,
+      )
+      .all(unitId, assetId, start, end, count + 1);
+    const hasMore = readings.length > count;
+    if (hasMore) readings.pop();
+    res.json({
+      readings,
+      nextFrom: hasMore ? new Date(readings.at(-1).recordedAt + 1).toISOString() : null,
+    });
+  });
+
+  router.get('/snapshot', (req, res) => {
+    const { unitId, assetId, range = '24h' } = req.query;
+    if (!units.has(unitId) || !devices.has(assetId) || !['12h', '24h'].includes(range))
+      return res.status(400).json({ error: 'Unidade, ativo ou período inválido.' });
+
+    const context = { mode, unitId, assetId, range };
+    if (mode === 'demo') return res.json({ ...context, latest: [], history: [], alerts: [] });
+
+    const now = Date.now();
+    const span = Number.parseInt(range, 10) * hour;
+    const start = now - span;
+    const end = now + 60_000;
+    const bucket = Math.ceil((end - start + 1) / 120);
+    const history = database()
+      .prepare(
+        `
+      WITH buckets AS (
+        SELECT MAX(recordedAt) AS recordedAt FROM readings
+        WHERE unitId=? AND assetId=? AND recordedAt BETWEEN ? AND ?
+        GROUP BY CAST((recordedAt - ?) / ? AS INTEGER)
+      )
+      SELECT r.* FROM readings r JOIN buckets USING(recordedAt)
+      WHERE r.unitId=? AND r.assetId=? ORDER BY r.recordedAt
+    `,
+      )
+      .all(unitId, assetId, start, end, start, bucket, unitId, assetId);
+    const alerts = database()
+      .prepare(
+        `
+      SELECT * FROM alerts WHERE unitId=? ORDER BY (closedAt IS NULL) DESC, openedAt DESC, id DESC LIMIT 100
+    `,
+      )
+      .all(unitId);
+    res.json({
+      ...context,
+      latest: catalog.map(({ id }) => latest(unitId, id)).filter(Boolean),
+      history,
+      alerts,
+    });
+  });
+
+  router.use((_req, res) => res.status(404).json({ error: 'Endpoint inexistente.' }));
+  router.use((error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large')
+      return res.status(error.status).json({ error: 'JSON inválido ou acima do limite.' });
+    console.error('Falha no armazenamento de telemetria:', error);
+    return res.status(500).json({ error: 'Armazenamento de telemetria indisponível.' });
+  });
+  return {
+    router,
+    close() {
+      db?.close();
+      db = undefined;
+    },
+  };
+}

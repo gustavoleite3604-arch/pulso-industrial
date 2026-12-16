@@ -1,3 +1,4 @@
+import catalog from '../../../telemetry/assets.json';
 import { RouterLink } from '@angular/router';
 import { AccountSession } from '../../account-session';
 import {
@@ -7,9 +8,12 @@ import {
   viewChild,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
+import { fetchTelemetry, TelemetrySnapshot } from './telemetry-client';
 import {
   buildDonutChartView,
   buildSmoothWavePaths,
@@ -149,7 +153,7 @@ export class Dashboard {
     return [year, month, day].join('-');
   });
   protected readonly number = (value: number, digits = 1) =>
-    value.toLocaleString('pt-BR', { maximumFractionDigits: digits });
+    Number.isFinite(value) ? value.toLocaleString('pt-BR', { maximumFractionDigits: digits }) : '—';
   protected readonly dateLabel = (date: string) => date.split('-').reverse().join('/');
   protected readonly assetName = (id: string) =>
     this.fleetAssets().find((a) => a.id === id)?.code ?? id;
@@ -221,188 +225,57 @@ export class Dashboard {
   };
 
   // Real 12-Equipment Industrial Fleet
-  protected readonly fleetAssets = signal<readonly EquipmentAsset[]>([
-    {
-      id: 'eq-102',
-      code: 'Motobomba #102',
-      name: 'Bomba Centrífuga KSB MegaCPK 100-250',
-      sector: 'Bombeamento Principal',
-      health: 'anomaly',
-      temperature: 91.4,
-      tempLimit: 85.0,
-      vibration: 4.8,
-      vibLimit: 5.5,
-      powerKw: 48.0,
-      efficiencyPct: 89.4,
-      currentAmp: 68.2,
-      uptimePct: 97.4,
-    },
-    {
-      id: 'eq-003',
-      code: 'Bomba #03',
-      name: 'Bomba Centrífuga Hidráulica',
-      sector: 'Circuito Hidráulico',
-      health: 'operational',
-      temperature: 78.6,
-      tempLimit: 85.0,
-      vibration: 5.3,
-      vibLimit: 5.8,
-      powerKw: 29.5,
-      efficiencyPct: 94.1,
-      currentAmp: 41.0,
-      uptimePct: 99.1,
-    },
-    {
-      id: 'eq-007',
-      code: 'Motor #07',
-      name: 'Motor Laminador Principal',
-      sector: 'Laminação',
-      health: 'operational',
-      temperature: 76.4,
-      tempLimit: 85.0,
-      vibration: 4.2,
-      vibLimit: 5.5,
-      powerKw: 42.0,
-      efficiencyPct: 96.2,
-      currentAmp: 55.4,
-      uptimePct: 99.7,
-    },
-    {
-      id: 'eq-001',
-      code: 'Compressor #01',
-      name: 'Compressor Parafuso Central',
-      sector: 'Pneumática',
-      health: 'operational',
-      temperature: 80.2,
-      tempLimit: 86.0,
-      vibration: 4.7,
-      vibLimit: 5.6,
-      powerKw: 36.5,
-      efficiencyPct: 95.1,
-      currentAmp: 49.8,
-      uptimePct: 99.5,
-    },
-    {
-      id: 'eq-004',
-      code: 'Turbina #04',
-      name: 'Turbina de Cogeração',
-      sector: 'Utilidades Térmicas',
-      health: 'operational',
-      temperature: 82.1,
-      tempLimit: 88.0,
-      vibration: 4.6,
-      vibLimit: 5.5,
-      powerKw: 51.0,
-      efficiencyPct: 96.6,
-      currentAmp: 64.1,
-      uptimePct: 99.8,
-    },
-    {
-      id: 'eq-009',
-      code: 'Exaustor #09',
-      name: 'Exaustor Industrial Norte',
-      sector: 'Ventilação',
-      health: 'operational',
-      temperature: 73.5,
-      tempLimit: 84.0,
-      vibration: 4.1,
-      vibLimit: 5.5,
-      powerKw: 18.5,
-      efficiencyPct: 95.4,
-      currentAmp: 25.3,
-      uptimePct: 99.4,
-    },
-    {
-      id: 'eq-002',
-      code: 'Esteira #02',
-      name: 'Transportador Metálico B',
-      sector: 'Expedição',
-      health: 'operational',
-      temperature: 71.8,
-      tempLimit: 82.0,
-      vibration: 3.9,
-      vibLimit: 5.2,
-      powerKw: 14.2,
-      efficiencyPct: 96.9,
-      currentAmp: 19.7,
-      uptimePct: 99.6,
-    },
-    {
-      id: 'eq-005',
-      code: 'Redutor #05',
-      name: 'Redutor Planetário Moagem',
-      sector: 'Moagem',
-      health: 'operational',
-      temperature: 79.4,
-      tempLimit: 85.0,
-      vibration: 4.9,
-      vibLimit: 5.6,
-      powerKw: 24.3,
-      efficiencyPct: 94.8,
-      currentAmp: 34.2,
-      uptimePct: 99.0,
-    },
-    {
-      id: 'eq-008',
-      code: 'Bomba #08',
-      name: 'Bomba Torre Resfriamento',
-      sector: 'Refrigeração',
-      health: 'operational',
-      temperature: 74.1,
-      tempLimit: 84.0,
-      vibration: 4.3,
-      vibLimit: 5.5,
-      powerKw: 19.0,
-      efficiencyPct: 95.8,
-      currentAmp: 27.1,
-      uptimePct: 99.5,
-    },
-    {
-      id: 'eq-010',
-      code: 'Gerador #01',
-      name: 'Gerador Auxiliar Síncrono',
-      sector: 'Subestação',
-      health: 'operational',
-      temperature: 77.2,
-      tempLimit: 86.0,
-      vibration: 4.5,
-      vibLimit: 5.5,
-      powerKw: 10.5,
-      efficiencyPct: 95.7,
-      currentAmp: 15.8,
-      uptimePct: 99.9,
-    },
-    {
-      id: 'eq-006',
-      code: 'Prensa #06',
-      name: 'Prensa Hidráulica 400T',
-      sector: 'Estamparia',
-      health: 'operational',
-      temperature: 79.8,
-      tempLimit: 85.0,
-      vibration: 5.0,
-      vibLimit: 5.6,
-      powerKw: 10.8,
-      efficiencyPct: 94.6,
-      currentAmp: 16.4,
-      uptimePct: 98.9,
-    },
-    {
-      id: 'eq-011',
-      code: 'Misturador #11',
-      name: 'Misturador Tanque Inox',
-      sector: 'Processo Base',
-      health: 'operational',
-      temperature: 77.5,
-      tempLimit: 84.0,
-      vibration: 4.4,
-      vibLimit: 5.4,
-      powerKw: 7.7,
-      efficiencyPct: 95.5,
-      currentAmp: 11.9,
-      uptimePct: 99.3,
-    },
-  ]);
+  private readonly demoFleet = signal<readonly EquipmentAsset[]>(catalog as EquipmentAsset[]);
+  protected readonly telemetryMode = signal<'checking' | 'demo' | 'integrated'>('checking');
+  private readonly telemetryFailed = signal(false);
+  private readonly telemetryReady = signal(false);
+  private readonly snapshot = signal<TelemetrySnapshot | null>(null);
+  private readonly readAlertIds = signal<ReadonlySet<string>>(new Set());
+  private pendingTelemetry?: { query: string; controller: AbortController };
+  protected readonly demoData = computed(
+    () =>
+      this.telemetryMode() === 'demo' ||
+      (this.telemetryMode() === 'checking' && !this.telemetryFailed()),
+  );
+  private readonly unitSnapshot = computed(() => {
+    const snapshot = this.snapshot();
+    return snapshot?.unitId === this.selectedPlant().id ? snapshot : null;
+  });
+  private readonly latestReadings = computed(
+    () => new Map(this.unitSnapshot()?.latest.map((reading) => [reading.assetId, reading])),
+  );
+  protected readonly fleetAssets = computed<readonly EquipmentAsset[]>(() => {
+    if (this.demoData()) return this.demoFleet();
+    const readings = this.latestReadings();
+    return (catalog as EquipmentAsset[]).map((asset) => {
+      const sample = readings.get(asset.id);
+      const stale = !sample || this.nowDate().getTime() - sample.recordedAt > 60_000;
+      const abnormal =
+        sample && (sample.temperatureC > asset.tempLimit || sample.vibrationMms > asset.vibLimit);
+      return {
+        ...asset,
+        temperature: sample?.temperatureC ?? NaN,
+        vibration: sample?.vibrationMms ?? NaN,
+        health: stale ? 'offline' : abnormal ? 'anomaly' : 'operational',
+      };
+    });
+  });
+  protected readonly telemetryLabel = computed(() => {
+    if (this.telemetryFailed()) return 'API de telemetria indisponível';
+    if (this.telemetryMode() === 'checking') return 'Prévia demonstrativa · Verificando API';
+    if (!this.isLiveStreaming())
+      return this.demoData() ? 'Demonstração pausada' : 'Atualização pausada';
+    if (this.demoData()) return 'Modo demonstrativo';
+    const sources = new Set(this.unitSnapshot()?.latest.map((reading) => reading.source));
+    if (!sources.size) return 'API conectada · Aguardando leituras';
+    if (this.fleetAssets().every((asset) => asset.health === 'offline'))
+      return 'API conectada · Leituras desatualizadas';
+    if (sources.has('simulator'))
+      return sources.has('sensor')
+        ? 'API · Sensores e simulador externo'
+        : 'API · Simulador externo';
+    return 'API · Sensores';
+  });
 
   // Live Rolling Time Series Signals
   private readonly liveTempSamples = signal<readonly TelemetrySample[]>(
@@ -445,7 +318,7 @@ export class Dashboard {
   );
 
   // Alerts Feed State
-  protected readonly alerts = signal<readonly AlertItem[]>([
+  private readonly demoAlerts = signal<readonly AlertItem[]>([
     {
       id: 'al-1',
       equipmentId: 'eq-102',
@@ -475,10 +348,52 @@ export class Dashboard {
     },
   ]);
 
+  protected readonly alerts = computed<readonly AlertItem[]>(() => {
+    if (this.demoData()) return this.demoAlerts();
+    return (this.unitSnapshot()?.alerts ?? []).map((alert) => {
+      const id = `api-${alert.id}`;
+      const temperature = alert.metric === 'temperatureC';
+      const label = temperature ? 'Temperatura' : 'Vibração';
+      const unit = temperature ? '°C' : 'mm/s';
+      return {
+        id,
+        equipmentId: alert.assetId,
+        equipment: this.assetName(alert.assetId),
+        time: this.sensorTime(alert.openedAt),
+        message: `${label}: ${this.number(alert.value, 2)} ${unit} · Limite: ${this.number(alert.threshold, 2)} ${unit}${alert.closedAt === null ? '' : ' · Normalizado'}${alert.source === 'simulator' ? ' · Simulador' : ''}`,
+        severity: temperature ? 'critical' : 'warning',
+        acknowledged: this.readAlertIds().has(id),
+      };
+    });
+  });
+  private readonly telemetryQuery = computed(() =>
+    new URLSearchParams({
+      unitId: this.selectedPlant().id,
+      assetId:
+        (this.activeNav() === 'equipamentos' ? this.equipmentPreview() : undefined)?.id ??
+        this.activeAsset().id,
+      range: this.selectedRange(),
+    }).toString(),
+  );
+  private readonly sensorHistory = computed(() => {
+    const snapshot = this.unitSnapshot();
+    const query = new URLSearchParams(this.telemetryQuery());
+    return snapshot?.assetId === query.get('assetId') && snapshot?.range === query.get('range')
+      ? snapshot.history
+      : [];
+  });
+  protected readonly hasSensorHistory = computed(() => this.sensorHistory().length > 0);
+
   constructor() {
+    effect(() => {
+      if (!this.telemetryReady()) return;
+      const query = this.telemetryQuery();
+      untracked(() => void this.refreshTelemetry(query));
+    });
     // Run live timers strictly in the browser after hydration so SSR prerendering never hangs
     afterNextRender(() => {
       void this.account.refresh().catch(() => {});
+      this.telemetryReady.set(true);
       this.nowDate.set(new Date());
       try {
         const stored: unknown = JSON.parse(localStorage.getItem(visitsKey) ?? '[]');
@@ -507,8 +422,12 @@ export class Dashboard {
 
         this.tickCounter += 1;
         if (this.tickCounter % this.updateIntervalSec() === 0) {
-          this.stepLiveSimulation(now);
-          this.secondsSinceLastSample.set(0);
+          if (this.telemetryMode() === 'demo') {
+            this.stepLiveSimulation(now);
+            this.secondsSinceLastSample.set(0);
+          } else {
+            void this.refreshTelemetry(this.telemetryQuery());
+          }
         } else {
           this.secondsSinceLastSample.update((s) => s + 1);
         }
@@ -516,8 +435,57 @@ export class Dashboard {
 
       this.destroyRef.onDestroy(() => {
         window.clearInterval(timerId);
+        this.pendingTelemetry?.controller.abort();
       });
     });
+  }
+
+  private async refreshTelemetry(query: string): Promise<void> {
+    if (this.telemetryMode() === 'demo' || this.pendingTelemetry?.query === query) return;
+    this.pendingTelemetry?.controller.abort();
+    const pending = { query, controller: new AbortController() };
+    this.pendingTelemetry = pending;
+    try {
+      const snapshot = await fetchTelemetry(
+        query,
+        AbortSignal.any([pending.controller.signal, AbortSignal.timeout(5000)]),
+      );
+      if (this.pendingTelemetry !== pending || query !== this.telemetryQuery()) return;
+      this.snapshot.set(snapshot);
+      this.telemetryMode.set(snapshot.mode);
+      this.telemetryFailed.set(false);
+    } catch {
+      if (this.pendingTelemetry === pending && !pending.controller.signal.aborted)
+        this.telemetryFailed.set(true);
+    } finally {
+      if (this.pendingTelemetry === pending) this.pendingTelemetry = undefined;
+    }
+  }
+
+  private sensorTime(timestamp: number): string {
+    return new Date(timestamp).toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'America/Sao_Paulo',
+    });
+  }
+
+  protected readingCaption(assetId: string): string {
+    const sample = this.latestReadings().get(assetId);
+    if (!sample) return 'Aguardando leituras do equipamento';
+    const time = new Date(sample.recordedAt).toLocaleString('pt-BR', {
+      dateStyle: 'short',
+      timeStyle: 'medium',
+      timeZone: 'America/Sao_Paulo',
+    });
+    return `${sample.source === 'simulator' ? 'Simulador externo' : 'Sensor'} · ${time}`;
+  }
+
+  private sensorSamples(metric: 'temperatureC' | 'vibrationMms'): TelemetrySample[] {
+    return this.sensorHistory().map((sample) => ({
+      timestamp: this.sensorTime(sample.recordedAt),
+      value: sample[metric],
+    }));
   }
 
   // Computed Header Clock & Badge Signals
@@ -685,25 +653,36 @@ export class Dashboard {
   // Live Telemetry Charts (Temperatura & Vibração)
   protected readonly telemetryChartsView = computed<readonly TelemetryChartView[]>(() => {
     const range = this.selectedRange();
-    const tempAll = this.liveTempSamples();
-    const vibAll = this.liveVibSamples();
+    const demo = this.demoData();
+    const tempAll = demo ? this.liveTempSamples() : this.sensorSamples('temperatureC');
+    const vibAll = demo ? this.liveVibSamples() : this.sensorSamples('vibrationMms');
 
-    const sliceCount = range === '12h' ? 18 : tempAll.length;
+    const sliceCount = demo && range === '12h' ? 18 : tempAll.length;
     const tempWindow = tempAll.slice(-sliceCount);
     const vibWindow = vibAll.slice(-sliceCount);
 
-    const xLabels = Array.from({ length: 6 }, (_, i) =>
-      tempWindow[Math.round((i * (tempWindow.length - 1)) / 5)].timestamp.slice(0, 5),
+    const labelCount = Math.min(6, tempWindow.length);
+    const xLabels = Array.from(
+      { length: labelCount },
+      (_, i) =>
+        tempWindow[Math.round((i * (tempWindow.length - 1)) / Math.max(1, labelCount - 1))]
+          .timestamp,
     );
+    const tempMin = demo ? 40 : Math.floor(Math.min(40, ...tempAll.map((s) => s.value)) / 10) * 10;
+    const tempMax = demo ? 100 : Math.ceil(Math.max(100, ...tempAll.map((s) => s.value)) / 10) * 10;
+    const vibMax = demo ? 8 : Math.ceil(Math.max(8, ...vibAll.map((s) => s.value)) / 2) * 2;
+    const asset = this.activeAsset();
 
     const latestTemp = tempWindow[tempWindow.length - 1]?.value ?? 78.5;
-    const baselineTemp = 76.74;
-    const tempDeltaPct = ((latestTemp - baselineTemp) / baselineTemp) * 100;
+    const baselineTemp = demo ? 76.74 : Math.abs(tempWindow[0]?.value) || 1;
+    const tempDeltaPct =
+      ((latestTemp - (demo ? baselineTemp : (tempWindow[0]?.value ?? latestTemp))) / baselineTemp) *
+      100;
     const tempDeltaSign = tempDeltaPct >= 0 ? '▲ +' : '▼ ';
 
     const latestVib = vibWindow[vibWindow.length - 1]?.value ?? 4.8;
-    const baselineVib = 4.815;
-    const vibDeltaPct = ((latestVib - baselineVib) / baselineVib) * 100;
+    const baselineVib = demo ? 4.815 : (vibWindow[0]?.value ?? latestVib);
+    const vibDeltaPct = baselineVib ? ((latestVib - baselineVib) / baselineVib) * 100 : 0;
     const vibDeltaSign = vibDeltaPct >= 0 ? '▲ +' : '▼ ';
 
     const tempChart = buildTelemetryChartView({
@@ -712,12 +691,14 @@ export class Dashboard {
       title: 'Temperatura (°C)',
       ariaLabel: 'Gráfico interativo de Temperatura em tempo real',
       unit: '°C',
-      yMin: 40,
-      yMax: 100,
-      yTicks: [100, 90, 80, 70, 60, 50, 40],
+      yMin: tempMin,
+      yMax: tempMax,
+      yTicks: Array.from({ length: 7 }, (_, i) =>
+        Math.round(tempMax - ((tempMax - tempMin) * i) / 6),
+      ),
       yLabelX: 26,
-      warningThreshold: 83,
-      criticalThreshold: this.tempCriticalLimit(),
+      warningThreshold: demo ? 83 : asset.tempLimit - 3,
+      criticalThreshold: demo ? this.tempCriticalLimit() : asset.tempLimit,
       strokeColor: '#fb923c',
       areaGradientId: 'tempAreaGrad',
       areaStartColor: '#f59e0b',
@@ -740,11 +721,11 @@ export class Dashboard {
       ariaLabel: 'Gráfico interativo de Vibração em tempo real',
       unit: 'mm/s',
       yMin: 0,
-      yMax: 8,
-      yTicks: [8, 6, 4, 2, 0],
+      yMax: vibMax,
+      yTicks: [vibMax, vibMax * 0.75, vibMax * 0.5, vibMax * 0.25, 0],
       yLabelX: 24,
-      warningThreshold: 5.2,
-      criticalThreshold: this.vibCriticalLimit(),
+      warningThreshold: demo ? 5.2 : asset.vibLimit - 0.5,
+      criticalThreshold: demo ? this.vibCriticalLimit() : asset.vibLimit,
       strokeColor: '#22d3ee',
       areaGradientId: 'vibAreaGrad',
       areaStartColor: '#06b6d4',
@@ -760,7 +741,7 @@ export class Dashboard {
       samples: vibWindow,
     });
 
-    const powerWindow = this.livePowerSamples().slice(-sliceCount);
+    const powerWindow = this.livePowerSamples().slice(demo && range === '12h' ? -18 : 0);
     const powerMax = Math.ceil(Math.max(10, ...powerWindow.map((s) => s.value)) / 10) * 10;
     const loadChart = buildTelemetryChartView({
       id: 'telemetry-load',
@@ -960,23 +941,25 @@ export class Dashboard {
         : 'Possível superaquecimento acima do limite operacional.',
       ctaLabel: 'Ficha Técnica & Inspeção 3D',
       modalTitle: `Inspeção 3D & Especificações — ${asset.code}`,
-      recommendation: isResolved
-        ? 'Fluxo térmico estabilizado. Você pode reativar a carga nominal ou simular novo teste de estresse térmico.'
-        : 'Recomendação preditiva: acionar resfriamento forçado traseiro e inspecionar rolamento LA.',
+      recommendation: !this.demoData()
+        ? 'Limites de temperatura e vibração definidos no cadastro do ativo.'
+        : isResolved
+          ? 'Fluxo térmico estabilizado. Você pode reativar a carga nominal ou simular novo teste de estresse térmico.'
+          : 'Recomendação preditiva: acionar resfriamento forçado traseiro e inspecionar rolamento LA.',
       actionLabel: isResolved ? 'Simular Nova Anomalia' : 'Acionar Resfriamento Forçado',
       closeAriaLabel: 'Fechar diagnóstico',
       diagnostics: [
         {
           id: 'diag-temp',
           label: 'Temperatura Carcaça',
-          value: `${asset.temperature.toFixed(1)} °C`,
+          value: `${this.equipmentNumber(asset.temperature)} °C`,
           limitNote: `Limite operacional: ${asset.tempLimit.toFixed(1)} °C`,
           isWarning: asset.temperature > asset.tempLimit,
         },
         {
           id: 'diag-vib',
           label: 'Vibração Axial',
-          value: `${asset.vibration.toFixed(2)} mm/s`,
+          value: `${this.equipmentNumber(asset.vibration, 2)} mm/s`,
           limitNote: `Faixa nominal: < ${asset.vibLimit.toFixed(1)} mm/s`,
           isWarning: asset.vibration > asset.vibLimit,
         },
@@ -1046,10 +1029,13 @@ export class Dashboard {
     const asset = this.equipmentPreview();
     if (!asset) return null;
     const samples = (
-      asset.id === this.selectedAssetScope()
-        ? this.liveTempSamples()
-        : seedAssetSeries(INITIAL_TEMP_VALUES, asset.temperature, this.nowDate().getTime())
+      !this.demoData()
+        ? this.sensorSamples('temperatureC')
+        : asset.id === this.selectedAssetScope()
+          ? this.liveTempSamples()
+          : seedAssetSeries(INITIAL_TEMP_VALUES, asset.temperature, this.nowDate().getTime())
     ).slice(-12);
+    if (!samples.length) return null;
     const readings = samples.map((sample) => sample.value);
     const min = Math.floor((Math.min(...readings) - 1) / 2) * 2;
     const step = Math.max(2, Math.ceil((Math.max(...readings) - min + 1) / 4));
@@ -1061,7 +1047,9 @@ export class Dashboard {
       yMin: min,
       yMax: min + step * 4,
       yTicks: Array.from({ length: 5 }, (_, index) => min + step * (4 - index)),
-      xLabels: [samples[0].timestamp, samples[5].timestamp, samples[11].timestamp],
+      xLabels: [...new Set([0, Math.floor(samples.length / 2), samples.length - 1])].map(
+        (index) => samples[index].timestamp,
+      ),
       samples,
     });
   });
@@ -1085,7 +1073,7 @@ export class Dashboard {
   }
 
   protected equipmentNumber(value: number, decimals = 1): string {
-    return value.toFixed(decimals).replace('.', ',');
+    return Number.isFinite(value) ? value.toFixed(decimals).replace('.', ',') : '—';
   }
 
   protected selectEquipment(asset: EquipmentAsset): void {
@@ -1111,6 +1099,7 @@ export class Dashboard {
   // REAL-TIME PHYSICS & TELEMETRY SIMULATION STEP
   // =========================================================================
   protected stepLiveSimulation(timestampDate: Date = new Date()): void {
+    if (!this.demoData()) return;
     const timeParts = formatDateTimeParts(timestampDate);
     const scope = this.selectedAssetScope();
 
@@ -1144,7 +1133,7 @@ export class Dashboard {
       };
     });
 
-    this.fleetAssets.set(updatedFleet);
+    this.demoFleet.set(updatedFleet);
 
     // 2. Determine next Temperature & Vibration sample (either selected equipment or plant telemetry)
     const scopedAsset = scope === 'all' ? null : (updatedFleet.find((a) => a.id === scope) ?? null);
@@ -1258,7 +1247,7 @@ export class Dashboard {
       id: `al-${Date.now()}-${Math.round(Math.random() * 1000)}`,
       acknowledged: false,
     };
-    this.alerts.update((list) => [newAlert, ...list.slice(0, 14)]);
+    this.demoAlerts.update((list) => [newAlert, ...list.slice(0, 14)]);
   }
 
   // =========================================================================
@@ -1441,6 +1430,7 @@ export class Dashboard {
   }
 
   private loadScopedSeriesForAsset(asset: EquipmentAsset): void {
+    if (!this.demoData()) return;
     const end = this.nowDate().getTime();
     this.nextHistorySample = end + sampleIntervalMs;
     this.liveTempSamples.set(seedAssetSeries(INITIAL_TEMP_VALUES, asset.temperature, end));
@@ -1539,19 +1529,20 @@ export class Dashboard {
   }
 
   protected toggleAnomalyMitigation(): void {
+    if (!this.demoData()) return;
     const targetAsset = this.primaryAnomalyAsset();
     const timeStr = this.formattedClock().shortTime;
 
     if (targetAsset.health === 'anomaly') {
       // Mitigate overheating: switch to maintenance/cooling & lower temperature
-      this.fleetAssets.update((list) =>
+      this.demoFleet.update((list) =>
         list.map((a) =>
           a.id === targetAsset.id
             ? { ...a, health: 'operational', temperature: 79.2, vibration: 4.3 }
             : a,
         ),
       );
-      this.alerts.update((list) => [
+      this.demoAlerts.update((list) => [
         {
           id: `al-${Date.now()}`,
           equipmentId: targetAsset.id,
@@ -1567,12 +1558,12 @@ export class Dashboard {
       ]);
     } else {
       // Simulate thermal anomaly test
-      this.fleetAssets.update((list) =>
+      this.demoFleet.update((list) =>
         list.map((a) =>
           a.id === 'eq-102' ? { ...a, health: 'anomaly', temperature: 92.1, vibration: 5.1 } : a,
         ),
       );
-      this.alerts.update((list) => [
+      this.demoAlerts.update((list) => [
         {
           id: `al-${Date.now()}`,
           equipmentId: 'eq-102',
@@ -1604,13 +1595,21 @@ export class Dashboard {
 
   protected acknowledgeAlert(alertId: string, event?: Event): void {
     event?.stopPropagation();
-    this.alerts.update((list) =>
+    if (!this.demoData()) {
+      this.readAlertIds.update((ids) => new Set([...ids, alertId]));
+      return;
+    }
+    this.demoAlerts.update((list) =>
       list.map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a)),
     );
   }
 
   protected acknowledgeAllAlerts(): void {
-    this.alerts.update((list) => list.map((a) => ({ ...a, acknowledged: true })));
+    if (!this.demoData()) {
+      this.readAlertIds.update((ids) => new Set([...ids, ...this.alerts().map(({ id }) => id)]));
+      return;
+    }
+    this.demoAlerts.update((list) => list.map((a) => ({ ...a, acknowledged: true })));
   }
 
   protected inspectAlertEquipment(alert: AlertItem): void {
@@ -1662,7 +1661,7 @@ export class Dashboard {
     const rows = this.fleetAssets()
       .map(
         (a) =>
-          `"${a.code}","${a.name}","${a.sector}","${a.health}",${a.temperature},${a.vibration},${a.powerKw},${a.efficiencyPct}`,
+          `"${a.code}","${a.name}","${a.sector}","${a.health}",${Number.isFinite(a.temperature) ? a.temperature : ''},${Number.isFinite(a.vibration) ? a.vibration : ''},${a.powerKw},${a.efficiencyPct}`,
       )
       .join('\n');
 

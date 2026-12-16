@@ -90,10 +90,10 @@
             type="button"
             (click)="toggleLiveStreaming()"
             [attr.aria-pressed]="isLiveStreaming()"
-            title="Pausar ou retomar a simulação"
+            title="Pausar ou retomar as atualizações"
           >
             <i [class.paused]="!isLiveStreaming()"></i>
-            {{ isLiveStreaming() ? 'Sistema online' : 'Pausado' }}
+            {{ telemetryLabel() }}
           </button>
           <span>
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar" /></svg>
@@ -214,9 +214,7 @@
     @if (activeNav() === 'dashboard') {
       <div class="section-line">
         <span>Visão geral da planta</span><span class="line"></span
-        ><span class="live-label"
-          ><i></i> {{ isLiveStreaming() ? 'Telemetria ao vivo' : 'Telemetria pausada' }}</span
-        >
+        ><span class="live-label"><i></i> {{ telemetryLabel() }}</span>
       </div>
       <section class="kpi-grid" aria-label="Indicadores da planta">
         @for (kpi of kpiCardsView(); track kpi.id) {
@@ -278,13 +276,16 @@
                       "
                     />
                   </svg>
-                  {{ asset.health === 'anomaly' ? 'Alerta crítico' : 'Operacional' }}</span
+                  {{ equipmentHealthLabels[asset.health] }}</span
                 >
               </div>
               <p>
                 {{ asset.sector }} <span> / </span>
                 {{ asset.id === 'eq-102' ? 'Setor de utilidades' : asset.name }}
               </p>
+              @if (!demoData()) {
+                <p>{{ readingCaption(asset.id) }}</p>
+              }
             </div>
           </header>
           <div class="equipment-grid">
@@ -339,6 +340,9 @@
                       do equipamento
                     </h3>
                     <p>{{ asset.name }}</p>
+                    @if (!demoData()) {
+                      <p>{{ readingCaption(asset.id) }}</p>
+                    }
                     <ng-container *ngTemplateOutlet="assetReadings" />
                     <button class="plain-btn" (click)="openAssetInspector()">
                       Abrir ficha técnica completa
@@ -443,15 +447,23 @@
               </div>
               <h3>
                 {{
-                  anomalyAlert().isResolved ? 'Operação estabilizada' : 'Risco de superaquecimento'
+                  demoData()
+                    ? anomalyAlert().isResolved
+                      ? 'Operação estabilizada'
+                      : 'Risco de superaquecimento'
+                    : fleetSummary().anomaly
+                      ? 'Leituras acima do limite'
+                      : 'Sem violações nas leituras recentes'
                 }}
               </h3>
               <p>
                 {{ primaryAnomalyAsset().code }} ·
                 {{
-                  anomalyAlert().isResolved
-                    ? 'Resfriamento ativo. Acompanhe a temperatura do mancal.'
-                    : 'Temperatura do mancal acima do limite de operação.'
+                  demoData()
+                    ? anomalyAlert().isResolved
+                      ? 'Resfriamento ativo. Acompanhe a temperatura do mancal.'
+                      : 'Temperatura do mancal acima do limite de operação.'
+                    : telemetryLabel()
                 }}
               </p>
               <button class="anomaly-cta" (click)="openAnomalyDetails()">
@@ -518,13 +530,16 @@
       <section class="surface subview-panel">
         <header class="subview-header"><h1>Integrações</h1></header>
         <div class="asset-sheet">
-          <h3>Simulador de telemetria</h3>
-          <p>
-            Fonte local de temperatura, vibração e carga dos
-            {{ fleetSummary().total }} equipamentos. Atualização a cada {{ updateIntervalSec() }} s.
-          </p>
+          <h3>{{ telemetryLabel() }}</h3>
+          <p>Atualização do painel a cada {{ updateIntervalSec() }} s.</p>
+          @if (!demoData()) {
+            <p>
+              A API fornece temperatura e vibração. Carga, potência, eficiência e demais indicadores
+              são referências demonstrativas.
+            </p>
+          }
           <button class="plain-btn" (click)="toggleLiveStreaming()">
-            {{ isLiveStreaming() ? 'Pausar simulação' : 'Retomar simulação' }}
+            {{ isLiveStreaming() ? 'Pausar atualizações' : 'Retomar atualizações' }}
           </button>
         </div>
       </section>
@@ -534,6 +549,7 @@
         <section class="equipment-panel equipment-list" aria-labelledby="equipment-title">
           <header>
             <h1 id="equipment-title">Equipamentos</h1>
+            <p>{{ telemetryLabel() }}</p>
             <p>
               {{ fleetSummary().total }} monitorados · {{ fleetSummary().operational }} operacionais
               · {{ fleetSummary().anomaly }}
@@ -767,20 +783,27 @@
           @for (chart of telemetryChartsView(); track chart.id) {
             <div class="analytics-stat-box">
               <h3>{{ chart.title }}</h3>
-              <div class="analytics-row">
-                <div>
-                  <span>Atual</span><strong>{{ chart.currentValue }} {{ chart.unit }}</strong>
+              @if (!demoData() && chart.kind === 'load') {
+                <p>Carga de referência demonstrativa.</p>
+              }
+              @if (demoData() || chart.kind === 'load' || hasSensorHistory()) {
+                <div class="analytics-row">
+                  <div>
+                    <span>Atual</span><strong>{{ chart.currentValue }} {{ chart.unit }}</strong>
+                  </div>
+                  <div>
+                    <span>Mínima</span><strong>{{ chart.minFormatted }}</strong>
+                  </div>
+                  <div>
+                    <span>Média</span><strong>{{ chart.avgFormatted }}</strong>
+                  </div>
+                  <div>
+                    <span>Máxima</span><strong>{{ chart.maxFormatted }}</strong>
+                  </div>
                 </div>
-                <div>
-                  <span>Mínima</span><strong>{{ chart.minFormatted }}</strong>
-                </div>
-                <div>
-                  <span>Média</span><strong>{{ chart.avgFormatted }}</strong>
-                </div>
-                <div>
-                  <span>Máxima</span><strong>{{ chart.maxFormatted }}</strong>
-                </div>
-              </div>
+              } @else {
+                <p>Sem leituras no período selecionado.</p>
+              }
             </div>
           }
         </div>
@@ -926,33 +949,37 @@
             </div>
           </div>
 
-          <label class="setting-box">
-            <span
-              >Limiar Crítico de Temperatura: <strong>{{ tempCriticalLimit() }} °C</strong></span
-            >
-            <input
-              type="range"
-              min="80"
-              max="95"
-              step="0.5"
-              [value]="tempCriticalLimit()"
-              (input)="onTempLimitInput($event)"
-            />
-          </label>
+          @if (demoData()) {
+            <label class="setting-box">
+              <span
+                >Limiar Crítico de Temperatura: <strong>{{ tempCriticalLimit() }} °C</strong></span
+              >
+              <input
+                type="range"
+                min="80"
+                max="95"
+                step="0.5"
+                [value]="tempCriticalLimit()"
+                (input)="onTempLimitInput($event)"
+              />
+            </label>
 
-          <label class="setting-box">
-            <span
-              >Limiar Crítico de Vibração: <strong>{{ vibCriticalLimit() }} mm/s</strong></span
-            >
-            <input
-              type="range"
-              min="4.8"
-              max="7.0"
-              step="0.1"
-              [value]="vibCriticalLimit()"
-              (input)="onVibLimitInput($event)"
-            />
-          </label>
+            <label class="setting-box">
+              <span
+                >Limiar Crítico de Vibração: <strong>{{ vibCriticalLimit() }} mm/s</strong></span
+              >
+              <input
+                type="range"
+                min="4.8"
+                max="7.0"
+                step="0.1"
+                [value]="vibCriticalLimit()"
+                (input)="onVibLimitInput($event)"
+              />
+            </label>
+          } @else {
+            <p>Os limites da API são definidos no cadastro do equipamento.</p>
+          }
         </div>
       </section>
     }
@@ -978,63 +1005,70 @@
           <option value="12h">Últimas 12h</option>
         </select>
       </div>
-      <div class="chart-heading">
-        <h3>{{ chart.title }}</h3>
-        <strong [style.color]="chart.strokeColor"
-          >{{ number(point ? point.value : chart.endPoint.value) }} {{ chart.unit }}</strong
+      @if (!demoData() && metric() === 2) {
+        <p>Carga de referência demonstrativa.</p>
+      }
+      @if (demoData() || metric() === 2 || hasSensorHistory()) {
+        <div class="chart-heading">
+          <h3>{{ chart.title }}</h3>
+          <strong [style.color]="chart.strokeColor"
+            >{{ number(point ? point.value : chart.endPoint.value) }} {{ chart.unit }}</strong
+          >
+        </div>
+        <svg
+          class="plot"
+          viewBox="0 0 360 156"
+          preserveAspectRatio="none"
+          role="img"
+          [attr.aria-label]="
+            chart.ariaLabel + ', leitura atual ' + chart.currentValue + ' ' + chart.unit
+          "
+          (mousemove)="onChartMouseMove($event, chart)"
+          (mouseleave)="onChartMouseLeave(chart.id)"
         >
-      </div>
-      <svg
-        class="plot"
-        viewBox="0 0 360 156"
-        preserveAspectRatio="none"
-        role="img"
-        [attr.aria-label]="
-          chart.ariaLabel + ', leitura atual ' + chart.currentValue + ' ' + chart.unit
-        "
-        (mousemove)="onChartMouseMove($event, chart)"
-        (mouseleave)="onChartMouseLeave(chart.id)"
-      >
-        <defs>
-          <linearGradient [attr.id]="chart.areaGradientId" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" [attr.stop-color]="chart.strokeColor" stop-opacity=".49" />
-            <stop offset="1" [attr.stop-color]="chart.strokeColor" stop-opacity=".025" />
-          </linearGradient>
-        </defs>
-        @for (l of chart.horizontalGridLines; track $index) {
-          <line [attr.x1]="l.x1" [attr.x2]="l.x2" [attr.y1]="l.y1" [attr.y2]="l.y2" />
-        }
-        @for (l of chart.verticalGridLines; track $index) {
-          <line [attr.x1]="l.x1" [attr.x2]="l.x2" [attr.y1]="l.y1" [attr.y2]="l.y2" />
-        }
-        @for (label of chart.yAxisLabels; track $index) {
-          <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="end">{{ label.text }}</text>
-        }
-        @for (label of chart.xAxisLabels; track $index) {
-          <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle">{{ label.text }}</text>
-        }
-        <path [attr.d]="chart.areaPath" [attr.fill]="'url(#' + chart.areaGradientId + ')'" />
-        <path
-          [attr.d]="chart.linePath"
-          [attr.stroke]="chart.strokeColor"
-          fill="none"
-          stroke-width="2.5"
-          vector-effect="non-scaling-stroke"
-        />
-        <circle
-          [attr.cx]="(point || chart.endPoint).x"
-          [attr.cy]="(point || chart.endPoint).y"
-          r="6"
-          [attr.fill]="chart.strokeColor"
-          opacity=".22"
-        />
-        <circle
-          [attr.cx]="(point || chart.endPoint).x"
-          [attr.cy]="(point || chart.endPoint).y"
-          r="3"
-          [attr.fill]="chart.strokeColor"
-        />
-      </svg>
+          <defs>
+            <linearGradient [attr.id]="chart.areaGradientId" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" [attr.stop-color]="chart.strokeColor" stop-opacity=".49" />
+              <stop offset="1" [attr.stop-color]="chart.strokeColor" stop-opacity=".025" />
+            </linearGradient>
+          </defs>
+          @for (l of chart.horizontalGridLines; track $index) {
+            <line [attr.x1]="l.x1" [attr.x2]="l.x2" [attr.y1]="l.y1" [attr.y2]="l.y2" />
+          }
+          @for (l of chart.verticalGridLines; track $index) {
+            <line [attr.x1]="l.x1" [attr.x2]="l.x2" [attr.y1]="l.y1" [attr.y2]="l.y2" />
+          }
+          @for (label of chart.yAxisLabels; track $index) {
+            <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="end">{{ label.text }}</text>
+          }
+          @for (label of chart.xAxisLabels; track $index) {
+            <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle">{{ label.text }}</text>
+          }
+          <path [attr.d]="chart.areaPath" [attr.fill]="'url(#' + chart.areaGradientId + ')'" />
+          <path
+            [attr.d]="chart.linePath"
+            [attr.stroke]="chart.strokeColor"
+            fill="none"
+            stroke-width="2.5"
+            vector-effect="non-scaling-stroke"
+          />
+          <circle
+            [attr.cx]="(point || chart.endPoint).x"
+            [attr.cy]="(point || chart.endPoint).y"
+            r="6"
+            [attr.fill]="chart.strokeColor"
+            opacity=".22"
+          />
+          <circle
+            [attr.cx]="(point || chart.endPoint).x"
+            [attr.cy]="(point || chart.endPoint).y"
+            r="3"
+            [attr.fill]="chart.strokeColor"
+          />
+        </svg>
+      } @else {
+        <p role="status">Sem leituras no período selecionado.</p>
+      }
     </section>
   </ng-template>
   <ng-template #assetReadings>
@@ -1093,8 +1127,8 @@
       selecione um ponto numerado para inspecionar a peça em 3D.
     </p>
     <p>
-      Use as abas do gráfico para comparar temperatura, vibração e carga. Os dados são simulados e
-      os agendamentos ficam salvos neste navegador.
+      Use as abas do gráfico para comparar temperatura, vibração e carga. O painel indica a origem
+      das leituras. Os agendamentos ficam salvos neste navegador.
     </p>
   </dialog>
 
@@ -1109,7 +1143,7 @@
       <div class="modal-head">
         <div>
           <span class="critical-pill" [class.stabilized]="inspectedAsset().health !== 'anomaly'">
-            {{ inspectedAsset().health === 'anomaly' ? 'Alerta Crítico' : 'Operacional' }}
+            {{ equipmentHealthLabels[inspectedAsset().health] }}
           </span>
           <h3>Inspeção 3D & Especificações — {{ inspectedAsset().code }}</h3>
         </div>
@@ -1162,9 +1196,11 @@
       </div>
 
       <div class="modal-actions">
-        <button type="button" class="secondary-modal-btn" (click)="toggleAnomalyMitigation()">
-          {{ anomalyAlert().actionLabel }}
-        </button>
+        @if (demoData()) {
+          <button type="button" class="secondary-modal-btn" (click)="toggleAnomalyMitigation()">
+            {{ anomalyAlert().actionLabel }}
+          </button>
+        }
         <button type="button" class="anomaly-cta" (click)="closeAnomalyDetails()">Fechar</button>
       </div>
     }

@@ -1,5 +1,61 @@
 # PulsoIndustrial
 
+## Telemetria de temperatura e vibração
+
+O servidor Express usa o SQLite integrado ao Node.js 24. Por padrão, o painel funciona em **Modo demonstrativo**, com leituras locais identificadas. Em modo integrado, a API fornece temperatura, vibração, histórico e alertas. O dashboard e o modelo 3D recebem essas leituras, enquanto carga, potência, eficiência e demais variáveis continuam demonstrativas.
+
+### Executar com o simulador externo
+
+No PowerShell, inicie o servidor com a ingestão habilitada.
+
+```powershell
+$env:PULSO_TELEMETRY_MODE = 'integrated'
+$env:PULSO_SENSOR_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+npm.cmd start
+```
+
+Em outro terminal, configure `PULSO_SENSOR_TOKEN` com o mesmo valor do servidor e execute `npm.cmd run simulate:sensors`. O simulador envia leituras para os 12 equipamentos da **Planta São Paulo #01** a cada 2 segundos e alterna a Motobomba #102 entre leituras dentro e acima dos limites.
+
+Use `npm.cmd run simulate:sensors -- --once` para enviar um lote. Configure `PULSO_SENSOR_URL` para outro endereço, `PULSO_SENSOR_INTERVAL_MS` para outro intervalo ou `PULSO_SENSOR_UNIT` para outra unidade. O endereço padrão é `http://localhost:4200`. Com o build SSR, a porta padrão é 4000 e a renderização SSR local pode ser habilitada com `NG_ALLOWED_HOSTS=localhost`.
+
+O painel identifica a fonte da leitura e sinaliza falhas na API. Leituras com mais de 60 segundos deixam o ativo offline e continuam disponíveis no histórico. O modo integrado mantém as últimas leituras já recebidas em caso de falha na consulta.
+
+### Contrato para integração física
+
+O gateway deve converter temperatura para °C e vibração para mm/s, sincronizar o relógio em UTC e enviar cada leitura com um carimbo de coleta estável. Use os identificadores de ativo do [cadastro de equipamentos](src/telemetry/assets.json) e os IDs de unidade `unit-sp1`, `unit-cp2` ou `unit-rj3`.
+
+Envie `POST /api/telemetry/readings` com `Content-Type: application/json` e `Authorization: Bearer <token>`.
+
+```json
+{
+  "unitId": "unit-sp1",
+  "assetId": "eq-102",
+  "recordedAt": "2026-12-16T14:30:00.000Z",
+  "temperatureC": 91.7,
+  "vibrationMms": 5.03,
+  "source": "sensor"
+}
+```
+
+Substitua a data do exemplo pelo instante de coleta. A API valida números entre −50 e 500 °C e entre 0 e 200 mm/s. Os limites de alerta vêm do cadastro do ativo. Use HTTPS fora do ambiente local e mantenha o token no gateway e no backend. Os endpoints de leitura seguem o acesso público atual do dashboard. Restrinja o acesso na rede ou no proxy antes de expor dados internos.
+
+| Endpoint | Comportamento |
+| --- | --- |
+| `POST /api/telemetry/readings` | Retorna `201` ao gravar, `200` ao receber uma duplicata idêntica e `409` quando já há outra leitura do mesmo ativo e unidade naquele instante. Reutilize o mesmo corpo ao repetir uma tentativa. |
+| `GET /api/telemetry/history` | Recebe `unitId`, `assetId`, `from` inclusivo, `to` exclusivo e `limit` entre 1 e 1000. `from` e `to` usam ISO UTC. Passe `nextFrom` como `from` para avançar uma página. Preserve o `to` ao paginar um intervalo fixo. |
+| `GET /api/telemetry/snapshot` | Recebe `unitId`, `assetId` e `range` de `12h` ou `24h`. Fornece a leitura mais recente de cada ativo, até 120 amostras para o gráfico selecionado e os últimos 100 alertas, com os abertos primeiro. |
+
+As respostas usam milissegundos desde a época Unix para os instantes das medições e dos alertas. `nextFrom` usa ISO UTC ou `null`.
+
+Ultrapassar o limite abre um episódio por unidade, ativo e métrica. Uma leitura nova no limite ou abaixo dele encerra o episódio. Leituras atrasadas enriquecem o histórico sem alterar o episódio atual. Marcar um alerta como lido vale para a sessão do painel. O episódio permanece no banco.
+
+O arquivo `telemetry.sqlite` fica no mesmo diretório de dados definido em `PULSO_DATA_DIR` ou, por padrão, em `.pulso-data`. O histórico cresce com a ingestão e não expira automaticamente. Use diretórios separados para testar o simulador e operar com sensores físicos.
+
+### Testes
+
+- `npm.cmd run test:telemetry` verifica autenticação, validação, duplicatas, separação por unidade, histórico, alertas e persistência após reiniciar a API.
+- `npm.cmd test -- --watch=false` verifica o dashboard, incluindo as leituras da API, a sinalização de falhas e a presença do modelo 3D.
+
 ## Área do cliente
 
 A rota `/conta` usa a API Express em `/api/auth`. Execute o servidor com Node.js 24. Para servir o build, execute `npm run build` e depois `node dist/pulso-industrial/server/server.mjs`.

@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 import { Dashboard } from './dashboard';
 import {
   buildDonutChartView,
@@ -11,8 +12,27 @@ import {
 describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)', () => {
   let component: Dashboard;
   let fixture: ComponentFixture<Dashboard>;
+  let mode: 'demo' | 'integrated';
+  let unavailable: boolean;
 
   beforeEach(async () => {
+    mode = 'demo';
+    unavailable = false;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.startsWith('/api/telemetry/snapshot?'))
+        return Response.json({ user: null, google: false });
+      if (unavailable) return new Response(null, { status: 503 });
+      const params = Object.fromEntries(new URLSearchParams(url.split('?')[1]));
+      const reading = {
+        assetId: 'eq-102',
+        recordedAt: Date.now(),
+        temperatureC: 93.2,
+        vibrationMms: 6.4,
+        source: 'simulator',
+      };
+      const samples = mode === 'integrated' ? [reading] : [];
+      return Response.json({ ...params, mode, latest: samples, history: samples, alerts: [] });
+    });
     await TestBed.configureTestingModule({
       imports: [Dashboard],
       providers: [provideRouter([])],
@@ -23,6 +43,34 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     await fixture.whenStable();
     const inspector = fixture.nativeElement.querySelector('dialog.modal-card') as HTMLDialogElement;
     inspector.showModal = () => inspector.setAttribute('open', '');
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('uses the integrated readings and keeps the 3D viewer during a telemetry failure', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(element.querySelector('.chart-heading')?.textContent).toContain('93,2');
+      expect(element.textContent).toContain('API · Simulador externo');
+      expect(element.querySelector('app-pump-3d-viewer')).toBeTruthy();
+    });
+    unavailable = true;
+    const range = element.querySelector(
+      'select[aria-label="Período do gráfico"]',
+    ) as HTMLSelectElement;
+    range.value = '12h';
+    range.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(element.textContent).toContain('API de telemetria indisponível');
+      expect(element.textContent).toContain('Sem leituras no período selecionado.');
+      expect(element.querySelector('app-pump-3d-viewer')).toBeTruthy();
+    });
   });
 
   it('shows the plant overview, selected pump, telemetry and alerts', () => {

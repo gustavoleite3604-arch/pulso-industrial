@@ -6,12 +6,20 @@ import {
 } from '@angular/ssr/node';
 import express from 'express';
 import { auth } from './auth.mjs';
+import { createTelemetryApi } from './telemetry/api.mjs';
 import { join } from 'node:path';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
 app.use('/api/auth', auth);
+app.use(
+  '/api/telemetry',
+  createTelemetryApi({
+    mode: process.env['PULSO_TELEMETRY_MODE'],
+    token: process.env['PULSO_SENSOR_TOKEN'],
+  }).router,
+);
 const angularApp = new AngularNodeAppEngine();
 
 /**
@@ -43,9 +51,7 @@ app.use(
 app.use((req, res, next) => {
   angularApp
     .handle(req)
-    .then((response) =>
-      response ? writeResponseToNodeResponse(response, res) : next(),
-    )
+    .then((response) => (response ? writeResponseToNodeResponse(response, res) : next()))
     .catch(next);
 });
 

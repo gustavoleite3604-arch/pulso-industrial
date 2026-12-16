@@ -1,3 +1,6 @@
+const formatSensorReading = (value: number, digits: number) =>
+  Number.isFinite(value) ? value.toFixed(digits) : '—';
+
 import {
   Asset3dHudMetric,
   PumpHotspotConfig,
@@ -91,12 +94,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temperatura',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.1,
               },
               { label: 'Rolamentos', value: 'SKF 6310 / 7310' },
@@ -141,7 +144,7 @@ export function getAsset3dCatalogEntry(
               { label: 'Selo Mecânico', value: 'Cartucho Balanceado WC / SiC' },
               {
                 label: 'Temp. Mancal',
-                value: `${data.temperatureC.toFixed(1)} °C (Máx. ${tempLimit.toFixed(0)} °C)`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C (Máx. ${tempLimit.toFixed(0)} °C)`,
                 isAlert: data.isAnomaly,
               },
             ],
@@ -158,7 +161,7 @@ export function getAsset3dCatalogEntry(
               },
               {
                 label: 'Vibração Global',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.1,
               },
             ],
@@ -232,12 +235,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temperatura',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
               { label: 'Acoplamento', value: 'Rígido Bipartido' },
@@ -283,7 +286,7 @@ export function getAsset3dCatalogEntry(
               { label: 'Selo Mecânico', value: 'Borracha EPDM / SiC (Água Tratada)' },
               {
                 label: 'Temp. Lanterna',
-                value: `${data.temperatureC.toFixed(1)} °C (Máx. ${tempLimit.toFixed(0)} °C)`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C (Máx. ${tempLimit.toFixed(0)} °C)`,
                 isAlert: data.isAnomaly,
               },
             ],
@@ -300,7 +303,7 @@ export function getAsset3dCatalogEntry(
               },
               {
                 label: 'Vibração Radial',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
             ],
@@ -372,12 +375,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Enrol.',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
               { label: 'Isolamento', value: 'Classe H (180 °C)' },
@@ -469,12 +472,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Elemento',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.1,
               },
               { label: ' residual Óleo', value: '< 2 ppm' },
@@ -566,12 +569,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Babbitt',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração Eixo',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
               { label: 'Óleo Lubrif.', value: 'ISO VG 32 Turbina' },
@@ -663,12 +666,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Mancal',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
               { label: 'Arranjo', value: 'AMCA Arranjo 8' },
@@ -760,12 +763,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Mancal',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 4.9,
               },
               { label: 'Diâmetro', value: 'Ø 320 mm Motriz' },
@@ -856,12 +859,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Cárter',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração Eng.',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.2,
               },
               { label: 'Óleo Sint.', value: 'CLP PG ISO VG 320' },
@@ -951,12 +954,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Fase R',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
               { label: 'Tensão Saída', value: '480V Trifásico' },
@@ -1048,12 +1051,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Óleo',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração Estr.',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.2,
               },
               { label: 'Pressão Hidr.', value: `${bar} bar (Máx 280)` },
@@ -1145,12 +1148,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temp. Batelada',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração Eixo',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
               { label: 'Selo Topo', value: 'Cartucho Duplo' },
@@ -1237,12 +1240,12 @@ export function getAsset3dCatalogEntry(
             specs: [
               {
                 label: 'Temperatura',
-                value: `${data.temperatureC.toFixed(1)} °C`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C`,
                 isAlert: data.isAnomaly,
               },
               {
                 label: 'Vibração RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s`,
                 isAlert: data.vibrationMms > 5.0,
               },
               { label: 'Rolamentos', value: '2x SKF 7309 BEP' },
@@ -1293,7 +1296,7 @@ export function getAsset3dCatalogEntry(
               { label: 'Selo Mecânico', value: 'Cartucho SiC / SiC / Viton (API 682)' },
               {
                 label: 'Temp. Mancal / Selo',
-                value: `${data.temperatureC.toFixed(1)} °C (Máx. ${tempLimit.toFixed(0)} °C)`,
+                value: `${formatSensorReading(data.temperatureC, 1)} °C (Máx. ${tempLimit.toFixed(0)} °C)`,
                 isAlert: data.isAnomaly,
               },
             ],
@@ -1313,7 +1316,7 @@ export function getAsset3dCatalogEntry(
               },
               {
                 label: 'Vibração Global RMS',
-                value: `${data.vibrationMms.toFixed(2)} mm/s (ISO 10816)`,
+                value: `${formatSensorReading(data.vibrationMms, 2)} mm/s (ISO 10816)`,
                 isAlert: data.vibrationMms > 5.0,
               },
             ],
@@ -1389,7 +1392,7 @@ function buildIndustrialAssetCatalog(cfg: {
           { label: p3.title, value: p3.material },
           {
             label: 'Temperatura Operacional',
-            value: `${cfg.data.temperatureC.toFixed(1)} °C (Máx. ${cfg.tempLimit.toFixed(0)} °C)`,
+            value: `${formatSensorReading(cfg.data.temperatureC, 1)} °C (Máx. ${cfg.tempLimit.toFixed(0)} °C)`,
             isAlert: cfg.data.isAnomaly,
           },
         ],
@@ -1399,11 +1402,14 @@ function buildIndustrialAssetCatalog(cfg: {
         category: 'Acionamento & Vibração',
         items: [
           { label: p4.title, value: p4.subtitle },
-          { label: 'Potência / Corrente', value: `${cfg.data.powerKw.toFixed(1)} kW • ${cfg.data.currentAmp.toFixed(1)} A` },
+          {
+            label: 'Potência / Corrente',
+            value: `${cfg.data.powerKw.toFixed(1)} kW • ${cfg.data.currentAmp.toFixed(1)} A`,
+          },
           { label: 'Eficiência Operacional', value: `${cfg.data.efficiencyPct.toFixed(1)}%` },
           {
             label: 'Vibração Global RMS',
-            value: `${cfg.data.vibrationMms.toFixed(2)} mm/s (ISO 10816)`,
+            value: `${formatSensorReading(cfg.data.vibrationMms, 2)} mm/s (ISO 10816)`,
             isAlert: cfg.data.vibrationMms > 5.0,
           },
         ],
