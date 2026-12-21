@@ -12,9 +12,10 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { photoPosition } from '../equipment-photos';
 import type * as THREE_TYPES from 'three';
 import type { OrbitControls as OrbitControlsType } from 'three/examples/jsm/controls/OrbitControls.js';
-import { getAsset3dCatalogEntry } from './pump-3d-catalog';
+import { getAsset3dCatalogEntry, type Asset3dCatalogEntry } from './pump-3d-catalog';
 import type { BuiltAssetScene } from './pump-3d-scenes';
 import {
   PumpHotspotConfig,
@@ -49,6 +50,15 @@ export class Pump3dViewer {
   public readonly assetName = input<string>('Bomba Centrífuga KSB MegaCPK 100-250');
   public readonly tempLimit = input<number>(85);
   public readonly telemetry = input.required<PumpLiveTelemetryInput>();
+  public readonly monitoring = input(false);
+  public readonly demo = input(true);
+  protected readonly compact = computed(() => this.monitoring() && !this.isFullscreen());
+  protected readonly unavailable = signal(false);
+  protected readonly photoPosition = photoPosition;
+  protected readonly temperature = computed(() => {
+    const temp = this.telemetry().temperatureC;
+    return Number.isFinite(temp) ? temp.toFixed(1).replace('.', ',') + ' °C' : '—';
+  });
   public readonly expanded = input<boolean>(false);
   public readonly initialPart = input<PumpPartId>('seal_bearing');
 
@@ -59,7 +69,7 @@ export class Pump3dViewer {
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvasEl');
 
   protected readonly viewMode = signal<PumpViewMode>('standard');
-  protected readonly autoRotate = signal<boolean>(true);
+  protected readonly autoRotate = linkedSignal(() => !this.monitoring());
   protected readonly isFullscreen = signal<boolean>(false);
   protected readonly showFullscreenSpecs = signal<boolean>(true);
   protected readonly selectedPartId = linkedSignal(() => this.initialPart());
@@ -151,7 +161,7 @@ export class Pump3dViewer {
         }
       });
 
-      void this.initThreeScene();
+      void this.initThreeScene().catch(() => this.unavailable.set(true));
     });
   }
 
@@ -168,7 +178,7 @@ export class Pump3dViewer {
     }
   }
 
-  protected toggleFullscreen(): void {
+  public toggleFullscreen(): void {
     const next = !this.isFullscreen();
     const rootEl = this.rootRef()?.nativeElement;
 
@@ -211,16 +221,17 @@ export class Pump3dViewer {
   }
 
   protected onEscapeFullscreen(event: Event): void {
-    if (
-      this.isFullscreen() &&
-      (typeof document === 'undefined' || !document.fullscreenElement)
-    ) {
+    if (this.isFullscreen() && (typeof document === 'undefined' || !document.fullscreenElement)) {
       event.stopPropagation();
       this.applyFullscreenState(false);
     }
   }
 
   protected toggleAutoRotate(): void {
+    if (this.compact() && this.viewMode() !== 'standard') {
+      this.resetCamera();
+      return;
+    }
     this.autoRotate.update((v) => !v);
     if (this.controls) {
       this.controls.autoRotate = this.autoRotate();
@@ -228,6 +239,7 @@ export class Pump3dViewer {
   }
 
   protected setMode(mode: PumpViewMode): void {
+    if (this.compact() && this.autoRotate()) this.toggleAutoRotate();
     const next = this.viewMode() === mode ? 'standard' : mode;
     this.viewMode.set(next);
     if (next === 'xray' || next === 'exploded') {
@@ -251,9 +263,16 @@ export class Pump3dViewer {
     }
   }
 
+  private cameraView(): Pick<Asset3dCatalogEntry, 'cameraPos' | 'cameraTarget'> {
+    if (!this.monitoring()) return this.catalogEntry();
+    if (this.assetId() === 'eq-102')
+      return { cameraPos: [-3.12, 1.16, 4.72], cameraTarget: [0, 0.01, 0] };
+    return { cameraPos: [-3, 1.85, 4.9], cameraTarget: [0, 0.23, 0] };
+  }
+
   protected resetCamera(): void {
     this.viewMode.set('standard');
-    const entry = this.catalogEntry();
+    const entry = this.cameraView();
     if (this.camera && this.controls && this.desiredTarget) {
       this.camera.position.set(...entry.cameraPos);
       this.desiredTarget.set(...entry.cameraTarget);
@@ -273,7 +292,13 @@ export class Pump3dViewer {
     }
     this.mountedAssetId = assetId;
     this.currentExplodeFactor = 0;
-    const built = this.scenesMod.buildAsset3dScene(this.threeLib, assetId);
+    const built = this.scenesMod.buildAsset3dScene(this.threeLib, assetId, this.monitoring());
+    if (this.monitoring()) {
+      built.root.traverse((part) => {
+        if ('geometry' in part && part.geometry instanceof this.threeLib!.RingGeometry)
+          part.visible = false;
+      });
+    }
     this.sceneRef.add(built.root);
     this.activeBuiltScene = built;
 
@@ -318,6 +343,7 @@ export class Pump3dViewer {
         powerPreference: 'high-performance',
       });
     } catch {
+      this.unavailable.set(true);
       return;
     }
 
@@ -327,12 +353,28 @@ export class Pump3dViewer {
 
     const scene = new THREE.Scene();
     this.sceneRef = scene;
+    if (this.monitoring()) {
+      const { RoomEnvironment } =
+        await import('three/examples/jsm/environments/RoomEnvironment.js');
+      if (isDisposed) {
+        renderer.dispose();
+        return;
+      }
+      const studio = new RoomEnvironment();
+      const generator = new THREE.PMREMGenerator(renderer);
+      const lighting = generator.fromScene(studio, 0.035);
+      scene.environment = lighting.texture;
+      scene.environmentIntensity = 0.8;
+      generator.dispose();
+      studio.dispose();
+      this.destroyRef.onDestroy(() => lighting.dispose());
+    }
 
     const initialW = Math.max(240, stage.clientWidth || 340);
     const initialH = Math.max(180, stage.clientHeight || 242);
     renderer.setSize(initialW, initialH, false);
 
-    const entry = this.catalogEntry();
+    const entry = this.cameraView();
     const camera = new THREE.PerspectiveCamera(36, initialW / initialH, 0.1, 50);
     camera.position.set(...entry.cameraPos);
     this.camera = camera;
@@ -359,18 +401,18 @@ export class Pump3dViewer {
     controls.addEventListener('start', onControlStart);
 
     // Studio + Industrial Thermal Lighting
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0b1322, 1.18);
+    const hemiLight = new THREE.HemisphereLight(0xc2cbd2, 0x20272c, 1.18);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 2.3);
+    const keyLight = new THREE.DirectionalLight(0xf1ede6, 2.15);
     keyLight.position.set(-3.5, 4.5, 4.0);
     scene.add(keyLight);
 
-    const rimBlueLight = new THREE.DirectionalLight(0x38bdf8, 1.75);
-    rimBlueLight.position.set(-4.0, 1.5, -3.5);
-    scene.add(rimBlueLight);
+    const rimLight = new THREE.DirectionalLight(0xb4c5d2, 0.9);
+    rimLight.position.set(-4.0, 1.5, -3.5);
+    scene.add(rimLight);
 
-    const thermalPointLight = new THREE.PointLight(0xff6a00, 3.2, 4.6, 1.6);
+    const thermalPointLight = new THREE.PointLight(0xd49968, 0, 4.6, 1.6);
     thermalPointLight.position.set(0.35, 0.35, 0.85);
     scene.add(thermalPointLight);
 
@@ -382,6 +424,7 @@ export class Pump3dViewer {
         const w = Math.max(200, Math.floor(entryRect.contentRect.width));
         const h = Math.max(160, Math.floor(entryRect.contentRect.height));
         camera.aspect = w / h;
+        if (this.monitoring()) camera.zoom = Math.min(1, camera.aspect / 1.45);
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
       }
@@ -412,7 +455,7 @@ export class Pump3dViewer {
       this.activeBuiltScene?.update(dt, now, this.currentExplodeFactor, mode, live);
 
       const pulse = 0.5 + 0.5 * Math.sin(now * 0.0045);
-      thermalPointLight.intensity = live.isAnomaly ? 2.6 + pulse * 1.4 : 0.6;
+      thermalPointLight.intensity = mode === 'thermal' && live.isAnomaly ? 0.72 + pulse * 0.16 : 0;
 
       if (this.desiredTarget) {
         controls.target.lerp(this.desiredTarget, Math.min(1, dt * 6));
@@ -429,11 +472,14 @@ export class Pump3dViewer {
           const rootY = this.activeBuiltScene?.root.position.y ?? 0.06;
           const configs = this.hotspotsConfig();
           const projected: PumpHotspotProjected[] = configs.map((spot) => {
+            const bearing =
+              this.compact() && this.assetId() === 'eq-102' && spot.id === 'seal_bearing';
+            const position = bearing ? [-0.58, 0.01, 0.33] : spot.basePosition;
             const exp = spot.explodedOffset ?? [spot.explodedOffsetX, 0, 0];
             scratchVec.set(
-              spot.basePosition[0] + exp[0] * this.currentExplodeFactor,
-              spot.basePosition[1] + rootY + exp[1] * this.currentExplodeFactor,
-              spot.basePosition[2] + exp[2] * this.currentExplodeFactor,
+              position[0] + exp[0] * this.currentExplodeFactor,
+              position[1] + rootY + exp[1] * this.currentExplodeFactor,
+              position[2] + exp[2] * this.currentExplodeFactor,
             );
             scratchVec.project(camera);
 
@@ -449,7 +495,18 @@ export class Pump3dViewer {
               visible,
             };
           });
-          this.webglProjected.set(projected);
+          const prior = this.webglProjected();
+          if (
+            !prior ||
+            prior.length !== projected.length ||
+            projected.some(
+              (spot, i) =>
+                spot.screenX !== prior[i].screenX ||
+                spot.screenY !== prior[i].screenY ||
+                spot.visible !== prior[i].visible,
+            )
+          )
+            this.webglProjected.set(projected);
         }
       }
     };

@@ -1,0 +1,270 @@
+@let kpi = kpiSummary();
+@let diag = insight();
+
+<header class="analytics-header">
+  <h1>Análises</h1>
+
+  <label class="control equipment">
+    <select aria-label="Equipamento analisado" (change)="choose.emit($event)">
+      @for (item of fleet(); track item.id) {
+        <option [value]="item.id" [selected]="item.id === asset().id">{{ item.code }}</option>
+      }
+    </select>
+    <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+  </label>
+
+  <label class="control period">
+    <svg aria-hidden="true"><use href="/icons.svg#calendar" /></svg>
+    <select
+      aria-label="Período da análise"
+      [value]="period()"
+      (change)="setPeriod($any($event.target).value)"
+    >
+      @for (p of periods; track p.value) {
+        <option [value]="p.value" [selected]="p.value === period()">{{ p.label }}</option>
+      }
+    </select>
+    <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+  </label>
+
+  <button type="button" class="export-btn" (click)="exportReport()">
+    <svg aria-hidden="true"><use href="/icons.svg#download" /></svg>
+    <span>Exportar relatório</span>
+  </button>
+</header>
+
+<section class="kpi-strip" aria-label="Indicadores do período analisado">
+  <article class="kpi-card panel">
+    <span class="kpi-icon orange" aria-hidden="true">
+      <svg><use href="/icons.svg#thermometer" /></svg>
+    </span>
+    <div class="kpi-copy">
+      <span class="kpi-label">Temperatura média</span>
+      <strong>{{ kpi.avgTemp }}</strong>
+    </div>
+    @if (kpi.tempDelta) {
+      <span class="kpi-delta orange">{{ kpi.tempDelta }}</span>
+    }
+  </article>
+
+  <article class="kpi-card panel">
+    <span class="kpi-icon blue" aria-hidden="true">
+      <svg><use href="/icons.svg#pulse" /></svg>
+    </span>
+    <div class="kpi-copy">
+      <span class="kpi-label">Vibração média</span>
+      <strong>{{ kpi.avgVib }}</strong>
+    </div>
+    @if (kpi.vibDelta) {
+      <span class="kpi-delta blue">{{ kpi.vibDelta }}</span>
+    }
+  </article>
+
+  <article class="kpi-card panel">
+    <span class="kpi-icon green" aria-hidden="true">
+      <svg><use href="/icons.svg#clock-ring" /></svg>
+    </span>
+    <div class="kpi-copy">
+      <span class="kpi-label">Disponibilidade</span>
+      <strong>{{ kpi.availability }}</strong>
+    </div>
+    @if (kpi.availDelta) {
+      <span class="kpi-delta green">{{ kpi.availDelta }}</span>
+    }
+  </article>
+
+  <article class="kpi-card panel">
+    <span class="kpi-icon amber" aria-hidden="true">
+      <svg><use href="/icons.svg#alert-triangle" /></svg>
+    </span>
+    <div class="kpi-copy">
+      <span class="kpi-label">Alertas registrados</span>
+      <strong>{{ kpi.alertsCount }}</strong>
+    </div>
+    @if (kpi.alertsDelta) {
+      <span class="kpi-delta orange">{{ kpi.alertsDelta }}</span>
+    }
+  </article>
+</section>
+
+<div class="analytics-workspace">
+  <section class="trends-panel panel" aria-labelledby="analytics-trends-heading">
+    <div class="trends-head">
+      <h2 id="analytics-trends-heading">
+        <svg aria-hidden="true"><use href="/icons.svg#trend-line" /></svg>
+        <span>Tendências do equipamento</span>
+      </h2>
+      <div class="trends-legend" aria-hidden="true">
+        <span class="legend-item">
+          <i class="line-current"></i>
+          Período atual
+        </span>
+        @if (demo()) {
+          <span class="legend-item">
+            <i class="line-prev"></i>
+            {{ previousPeriodLabel() }}
+          </span>
+        }
+      </div>
+    </div>
+
+    <div class="charts-stack">
+      @for (chart of charts(); track chart.key) {
+        <div class="trend-block" [class.blue]="chart.tone === 'blue'">
+          @if (chart.lastPoint; as last) {
+            <div
+              class="plot"
+              (pointermove)="hoverChart($event, chart.key)"
+              (pointerleave)="hover.set(null)"
+            >
+              <span class="axis-title">{{ chart.axisLabel }}</span>
+              <span class="metric-pill">{{ chart.pillTitle }}</span>
+
+              @for (tick of chart.ticks; track $index) {
+                <div class="grid-h" [style.top.%]="$index * 12.5">
+                  <span>{{ tick }}</span>
+                </div>
+              }
+
+              @for (day of xLabels(); track $index) {
+                <div class="grid-v" [style.left.%]="($index * 100) / 6">
+                  <span>{{ day }}</span>
+                </div>
+              }
+
+              <svg
+                class="curve"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                role="img"
+                [attr.aria-label]="chart.pillTitle + ' — leitura atual ' + chart.calloutText"
+              >
+                <defs>
+                  <linearGradient [attr.id]="chart.gradientId" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="currentColor" stop-opacity="0.30" />
+                    <stop offset="1" stop-color="currentColor" stop-opacity="0.03" />
+                  </linearGradient>
+                </defs>
+                @if (chart.currentArea) {
+                  <path
+                    [attr.d]="chart.currentArea"
+                    stroke="none"
+                    [attr.fill]="'url(#' + chart.gradientId + ')'"
+                  />
+                }
+                @if (chart.previousLine) {
+                  <path
+                    class="prev-path"
+                    [attr.d]="chart.previousLine"
+                    fill="none"
+                    stroke-width="1.8"
+                    stroke-dasharray="5 4"
+                    vector-effect="non-scaling-stroke"
+                  />
+                }
+                <path
+                  [attr.d]="chart.currentLine"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  vector-effect="non-scaling-stroke"
+                />
+              </svg>
+
+              <div
+                class="end-drop"
+                [style.left.%]="last.x"
+                [style.top.%]="last.y"
+                aria-hidden="true"
+              ></div>
+
+              <div
+                class="callout-anchor"
+                [style.left.%]="last.x"
+                [style.top.%]="last.y"
+                aria-hidden="true"
+              >
+                <span class="peak-callout">{{ chart.calloutText }}</span>
+                <span class="callout-stem"></span>
+              </div>
+
+              <i class="end-dot" [style.left.%]="last.x" [style.top.%]="last.y"></i>
+
+              @if (hover()?.key === chart.key) {
+                @if (hoveredPoint(); as pt) {
+                  <div class="cursor" [style.left.%]="pt.x">
+                    <span [class.flip]="pt.x > 62">
+                      <strong>{{ pt.label }}</strong> · {{ pt.currentFormatted }}
+                      @if (pt.previousFormatted) {
+                        <em>(Ant.: {{ pt.previousFormatted }})</em>
+                      }
+                    </span>
+                  </div>
+                }
+              }
+            </div>
+          } @else {
+            <div class="empty-plot">
+              <span class="metric-pill">{{ chart.pillTitle }}</span>
+              <p>
+                {{
+                  unavailable()
+                    ? 'API de telemetria indisponível.'
+                    : 'Sem leituras no período selecionado.'
+                }}
+              </p>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </section>
+
+  <aside class="insight-panel panel" aria-labelledby="analytics-insight-heading">
+    <header class="insight-head">
+      <svg class="sparkle-icon" aria-hidden="true"><use href="/icons.svg#sparkle-outline" /></svg>
+      <h2 id="analytics-insight-heading">Análise inteligente</h2>
+    </header>
+
+    <div class="insight-content">
+      <span class="status-pill" [class]="diag.tone">
+        <svg aria-hidden="true"><use [attr.href]="'/icons.svg#' + diag.badgeIcon" /></svg>
+        <span>{{ diag.badgeText }}</span>
+      </span>
+
+      <h3>{{ diag.title }}</h3>
+      <p class="insight-desc">{{ diag.description }}</p>
+
+      <div class="peaks-block">
+        <h4>Picos do período</h4>
+        <div class="peak-row">
+          <span class="peak-name">
+            <svg class="orange" aria-hidden="true"><use href="/icons.svg#thermometer" /></svg>
+            <span>Temperatura máxima</span>
+          </span>
+          <strong>{{ diag.maxTemp }}</strong>
+        </div>
+        <div class="peak-row">
+          <span class="peak-name">
+            <svg class="blue" aria-hidden="true"><use href="/icons.svg#pulse" /></svg>
+            <span>Vibração máxima</span>
+          </span>
+          <strong>{{ diag.maxVib }}</strong>
+        </div>
+      </div>
+
+      <div class="next-action" [class]="diag.tone">
+        <svg aria-hidden="true"><use href="/icons.svg#wrench" /></svg>
+        <div>
+          <strong>Próxima ação</strong>
+          <p>{{ diag.nextAction }}</p>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="open-monitor-btn" (click)="openMonitoring.emit()">
+      <span>Abrir monitoramento</span>
+      <svg aria-hidden="true"><use href="/icons.svg#arrow" /></svg>
+    </button>
+  </aside>
+</div>

@@ -44,6 +44,7 @@ export type TrendTone = 'positive' | 'amber';
 export type EquipmentHealth = 'operational' | 'anomaly' | 'maintenance' | 'offline';
 
 export interface EquipmentAsset {
+  readonly modelId?: string;
   readonly id: string;
   readonly code: string;
   readonly name: string;
@@ -80,7 +81,7 @@ export interface KpiCardView extends KpiCardData {
   readonly areaPath: string;
 }
 
-export type TimeRangeKey = '24h' | '12h';
+export type TimeRangeKey = '24h' | '12h' | '1h';
 export type TelemetryKind = 'temp' | 'vib' | 'load';
 export type DeltaTone = 'orange' | 'green';
 
@@ -255,13 +256,22 @@ export interface AnomalyAlertView {
 }
 
 export type AlertSeverity = 'critical' | 'warning' | 'info';
+export type AlertIconKind = 'alert-triangle' | 'pulse' | 'calendar' | 'battery';
 
 export interface AlertItem {
   readonly id: string;
   readonly equipmentId: string;
   readonly equipment: string;
+  readonly sector?: string;
+  readonly title?: string;
+  readonly metricBadge?: string;
   readonly message: string;
   readonly time: string;
   readonly severity: AlertSeverity;
   readonly acknowledged: boolean;
+  readonly iconKind?: AlertIconKind;
+  readonly currentValue?: number;
+  readonly limitValue?: number;
+  readonly unit?: string;
+  readonly deltaLabel?: string;
 }

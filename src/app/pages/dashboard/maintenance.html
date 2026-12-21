@@ -1,0 +1,454 @@
+@let counts = kpis();
+
+<header class="maint-header">
+  <h1>Manutenção</h1>
+
+  <div class="header-actions">
+    <button type="button" class="secondary-btn" (click)="agendaDialog.showModal()">
+      <svg aria-hidden="true"><use href="/icons.svg#calendar" /></svg>
+      <span>Ver agenda</span>
+    </button>
+
+    <button
+      type="button"
+      class="primary-btn"
+      (click)="openNewOrderDialog(orderForm, orderDialog)"
+    >
+      <svg aria-hidden="true"><use href="/icons.svg#plus" /></svg>
+      <span>Nova ordem de serviço</span>
+    </button>
+  </div>
+</header>
+
+<section class="kpi-strip" aria-label="Resumo das ordens de serviço">
+  <button
+    type="button"
+    class="kpi-card panel"
+    [class.active]="statusFilter() === 'pending'"
+    (click)="setStatusFilter(statusFilter() === 'pending' ? 'all' : 'pending')"
+  >
+    <span class="kpi-medallion orange" aria-hidden="true">
+      <svg><use href="/icons.svg#clipboard-check" /></svg>
+    </span>
+    <span class="kpi-copy">
+      <strong>{{ counts.pending }}</strong>
+      <span>Pendentes</span>
+    </span>
+  </button>
+
+  <button
+    type="button"
+    class="kpi-card panel"
+    [class.active]="statusFilter() === 'in_progress'"
+    (click)="setStatusFilter(statusFilter() === 'in_progress' ? 'all' : 'in_progress')"
+  >
+    <span class="kpi-medallion blue" aria-hidden="true">
+      <svg><use href="/icons.svg#wrench" /></svg>
+    </span>
+    <span class="kpi-copy">
+      <strong>{{ counts.inProgress }}</strong>
+      <span>Em andamento</span>
+    </span>
+  </button>
+
+  <button
+    type="button"
+    class="kpi-card panel"
+    [class.active]="statusFilter() === 'scheduled'"
+    (click)="setStatusFilter(statusFilter() === 'scheduled' ? 'all' : 'scheduled')"
+  >
+    <span class="kpi-medallion purple" aria-hidden="true">
+      <svg><use href="/icons.svg#calendar" /></svg>
+    </span>
+    <span class="kpi-copy">
+      <strong>{{ counts.scheduled }}</strong>
+      <span>Agendadas</span>
+    </span>
+  </button>
+
+  <button
+    type="button"
+    class="kpi-card panel"
+    [class.active]="statusFilter() === 'completed'"
+    (click)="setStatusFilter(statusFilter() === 'completed' ? 'all' : 'completed')"
+  >
+    <span class="kpi-medallion green" aria-hidden="true">
+      <svg><use href="/icons.svg#check" /></svg>
+    </span>
+    <span class="kpi-copy">
+      <strong>{{ counts.completed }}</strong>
+      <span>Concluídas no mês</span>
+    </span>
+  </button>
+</section>
+
+<div class="maint-workspace">
+  <section class="orders-panel panel" aria-labelledby="orders-heading">
+    <div class="orders-head">
+      <h2 id="orders-heading">
+        <svg aria-hidden="true"><use href="/icons.svg#layers" /></svg>
+        <span>Ordens de serviço</span>
+      </h2>
+
+      <div class="orders-controls">
+        <label class="control">
+          <select
+            aria-label="Filtrar por status da ordem"
+            [value]="statusFilter()"
+            (change)="setStatusFilter($any($event.target).value)"
+          >
+            <option value="all">Todos os status</option>
+            <option value="pending">Pendente</option>
+            <option value="in_progress">Em andamento</option>
+            <option value="scheduled">Agendada</option>
+            <option value="completed">Concluída</option>
+          </select>
+          <svg class="chevron" aria-hidden="true"><use href="/icons.svg#down" /></svg>
+        </label>
+
+        <button
+          type="button"
+          class="filter-toggle"
+          [class.active]="showFiltersRow() || priorityFilter() !== 'all' || !!searchFilter().trim()"
+          [attr.aria-expanded]="showFiltersRow()"
+          (click)="toggleFiltersPanel()"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#filter" /></svg>
+          <span>Filtros</span>
+        </button>
+      </div>
+    </div>
+
+    @if (showFiltersRow()) {
+      <div class="extra-filters">
+        <input
+          type="search"
+          aria-label="Buscar ordem, código ou equipamento"
+          placeholder="Buscar OS, serviço, ativo ou equipe..."
+          [value]="searchFilter()"
+          (input)="searchFilter.set($any($event.target).value); page.set(1)"
+        />
+        <label class="control">
+          <select
+            aria-label="Filtrar por prioridade"
+            [value]="priorityFilter()"
+            (change)="setPriorityFilter($any($event.target).value)"
+          >
+            <option value="all">Todas as prioridades</option>
+            <option value="critical">Crítica</option>
+            <option value="high">Alta</option>
+            <option value="medium">Média</option>
+          </select>
+          <svg class="chevron" aria-hidden="true"><use href="/icons.svg#down" /></svg>
+        </label>
+      </div>
+    }
+
+    <div class="table-wrap">
+      <div class="table-head" aria-hidden="true">
+        <span>Ordem / Equipamento</span>
+        <span>Prioridade</span>
+        <span>Status</span>
+        <span>Prazo</span>
+      </div>
+
+      <div class="orders-list" role="listbox" aria-label="Ordens de serviço">
+        @for (order of pagedOrders(); track order.id) {
+          <button
+            type="button"
+            role="option"
+            class="order-row"
+            [class.selected]="selectedOrder()?.id === order.id"
+            [attr.aria-selected]="selectedOrder()?.id === order.id"
+            (click)="selectOrder(order)"
+          >
+            <span class="col-order">
+              <strong>{{ order.title }}</strong>
+              <small>{{ order.code }} · {{ order.equipment }}</small>
+            </span>
+
+            <span class="col-priority" [class]="order.priority">
+              <svg aria-hidden="true">
+                <use
+                  [attr.href]="
+                    '/icons.svg#' +
+                    (order.priority === 'critical' ? 'flag-filled' : 'flag-outline')
+                  "
+                />
+              </svg>
+              <span>{{ priorityLabels[order.priority] }}</span>
+            </span>
+
+            <span class="col-status">
+              <span class="status-pill" [class]="order.status">
+                {{ statusLabels[order.status] }}
+              </span>
+            </span>
+
+            <span class="col-deadline">{{ order.deadline }}</span>
+          </button>
+        } @empty {
+          <p class="empty-orders" role="status">
+            Nenhuma ordem de serviço encontrada para os filtros atuais.
+          </p>
+        }
+      </div>
+    </div>
+
+    <footer class="orders-footer">
+      <span class="pagination-summary">{{ rangeSummary() }}</span>
+
+      <div class="pagination-controls" role="navigation" aria-label="Paginação de ordens">
+        <button
+          type="button"
+          class="page-btn"
+          aria-label="Página anterior"
+          [disabled]="currentPage() <= 1"
+          (click)="goToPage(currentPage() - 1)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#chevron-left" /></svg>
+        </button>
+
+        @for (p of pageNumbers(); track p) {
+          <button
+            type="button"
+            class="page-btn"
+            [class.active]="p === currentPage()"
+            [attr.aria-current]="p === currentPage() ? 'page' : null"
+            (click)="goToPage(p)"
+          >
+            {{ p }}
+          </button>
+        }
+
+        <button
+          type="button"
+          class="page-btn"
+          aria-label="Próxima página"
+          [disabled]="currentPage() >= totalPages()"
+          (click)="goToPage(currentPage() + 1)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#chevron-right" /></svg>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <section class="detail-panel panel" aria-live="polite">
+    @if (selectedOrder(); as active) {
+      <div class="detail-code-row">
+        <strong class="order-code">{{ active.code }}</strong>
+        <span class="dot" aria-hidden="true">·</span>
+        <span class="status-pill" [class]="active.status">{{ statusLabels[active.status] }}</span>
+      </div>
+
+      <h2 class="detail-title">{{ active.title }}</h2>
+      <p class="detail-asset">{{ active.equipment }} · {{ active.sector }}</p>
+
+      @if (active.alertBanner) {
+        <div class="linked-alert">
+          <svg class="warn-icon" aria-hidden="true"><use href="/icons.svg#alert-triangle" /></svg>
+          <strong>{{ active.alertBanner }}</strong>
+          <button type="button" class="alert-link" (click)="openAlerts.emit()">
+            <span>Ver alerta</span>
+            <svg aria-hidden="true"><use href="/icons.svg#arrow-ne" /></svg>
+          </button>
+        </div>
+      }
+
+      <div class="meta-strip">
+        <div class="meta-cell">
+          <svg aria-hidden="true"><use href="/icons.svg#user" /></svg>
+          <div>
+            <small>Responsável</small>
+            <strong>{{ active.responsible }}</strong>
+          </div>
+        </div>
+
+        <div class="meta-cell">
+          <svg aria-hidden="true"><use href="/icons.svg#clock-ring" /></svg>
+          <div>
+            <small>Prazo</small>
+            <strong>{{ active.deadline }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="checklist-section">
+        <div class="checklist-head">
+          <h3>
+            <svg aria-hidden="true"><use href="/icons.svg#checklist-box" /></svg>
+            <span>Checklist de inspeção</span>
+          </h3>
+          <span class="checklist-progress"
+            >{{ completedChecklistCount() }}/{{ active.checklist.length }}</span
+          >
+        </div>
+
+        <div class="checklist-items">
+          @for (step of active.checklist; track step.id) {
+            <label class="check-row" [class.done]="step.done">
+              <input
+                type="checkbox"
+                [checked]="step.done"
+                (change)="toggleChecklistStep(active.id, step.id)"
+              />
+              <span>{{ step.label }}</span>
+            </label>
+          }
+        </div>
+      </div>
+
+      <div class="detail-actions">
+        <button
+          type="button"
+          class="start-service-btn"
+          [disabled]="active.status === 'completed'"
+          (click)="advanceOrderStatus(active)"
+        >
+          <svg aria-hidden="true">
+            <use
+              [attr.href]="
+                '/icons.svg#' +
+                (active.status === 'pending' || active.status === 'scheduled' ? 'resume' : 'check')
+              "
+            />
+          </svg>
+          <span>
+            @switch (active.status) {
+              @case ('pending') { Iniciar serviço }
+              @case ('scheduled') { Iniciar serviço }
+              @case ('in_progress') { Concluir serviço }
+              @default { Serviço concluído }
+            }
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="edit-btn"
+          aria-label="Editar ordem de serviço"
+          title="Editar ordem de serviço"
+          (click)="openEditOrderDialog(active, orderDialog)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#edit" /></svg>
+        </button>
+      </div>
+    } @else {
+      <div class="empty-detail">
+        <svg aria-hidden="true"><use href="/icons.svg#clipboard-check" /></svg>
+        <h3>Nenhuma ordem selecionada</h3>
+        <p>Selecione uma ordem na tabela ou crie uma nova ordem de serviço.</p>
+      </div>
+    }
+  </section>
+</div>
+
+<!-- AGENDA CHRONOLOGICAL DIALOG -->
+<dialog #agendaDialog class="maint-dialog" aria-labelledby="maint-agenda-title">
+  <header class="dialog-head">
+    <h2 id="maint-agenda-title">Agenda de manutenção</h2>
+    <button type="button" class="icon-close" aria-label="Fechar agenda" (click)="agendaDialog.close()">
+      <svg aria-hidden="true"><use href="/icons.svg#close" /></svg>
+    </button>
+  </header>
+  <div class="agenda-list">
+    @for (item of agendaOrders(); track item.id) {
+      <button
+        type="button"
+        class="agenda-item"
+        (click)="selectOrder(item); agendaDialog.close()"
+      >
+        <time>{{ item.deadline }}</time>
+        <div>
+          <strong>{{ item.code }} · {{ item.title }}</strong>
+          <small>{{ item.equipment }} · {{ item.responsible }}</small>
+        </div>
+        <span class="status-pill" [class]="item.status">{{ statusLabels[item.status] }}</span>
+      </button>
+    } @empty {
+      <p class="empty-orders">Nenhuma atividade pendente na agenda.</p>
+    }
+  </div>
+</dialog>
+
+<!-- CREATE / EDIT WORK ORDER DIALOG -->
+<dialog #orderDialog class="maint-dialog" aria-labelledby="maint-order-form-title">
+  <form #orderForm (submit)="saveOrderForm($event, orderForm, orderDialog)">
+    <header class="dialog-head">
+      <h2 id="maint-order-form-title">
+        {{ editingOrder() ? 'Editar ' + editingOrder()!.code : 'Nova ordem de serviço' }}
+      </h2>
+      <button
+        type="button"
+        class="icon-close"
+        aria-label="Fechar formulário"
+        (click)="orderDialog.close()"
+      >
+        <svg aria-hidden="true"><use href="/icons.svg#close" /></svg>
+      </button>
+    </header>
+
+    <div class="dialog-fields">
+      <label>
+        <span>Título do serviço</span>
+        <input
+          type="text"
+          name="title"
+          required
+          placeholder="Ex.: Inspeção termográfica do mancal"
+          [value]="editingOrder()?.title ?? ''"
+        />
+      </label>
+
+      <label>
+        <span>Equipamento</span>
+        <select name="equipmentId" [value]="editingOrder()?.equipmentId ?? fleet()[0]?.id">
+          @for (asset of fleet(); track asset.id) {
+            <option [value]="asset.id" [selected]="asset.id === editingOrder()?.equipmentId">
+              {{ asset.code }} — {{ asset.sector }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <div class="field-grid">
+        <label>
+          <span>Prioridade</span>
+          <select name="priority" [value]="editingOrder()?.priority ?? 'medium'">
+            <option value="critical">Crítica</option>
+            <option value="high">Alta</option>
+            <option value="medium">Média</option>
+          </select>
+        </label>
+
+        <label>
+          <span>Responsável</span>
+          <input
+            type="text"
+            name="responsible"
+            required
+            [value]="editingOrder()?.responsible ?? 'Equipe mecânica'"
+          />
+        </label>
+      </div>
+
+      <label>
+        <span>Prazo / Data programada</span>
+        <input
+          type="text"
+          name="deadline"
+          placeholder="Ex.: Hoje, 16:00 ou 2026-12-28"
+          [value]="editingOrder()?.deadline ?? today()"
+        />
+      </label>
+    </div>
+
+    <div class="dialog-actions">
+      <button type="button" class="secondary-btn" (click)="orderDialog.close()">Cancelar</button>
+      <button type="submit" class="primary-btn">
+        {{ editingOrder() ? 'Salvar alterações' : 'Criar ordem de serviço' }}
+      </button>
+    </div>
+  </form>
+</dialog>

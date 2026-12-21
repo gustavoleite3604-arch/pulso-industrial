@@ -1,0 +1,271 @@
+<header>
+  <h1>Equipamentos</h1>
+  <button
+    class="primary"
+    [disabled]="mode() === 'checking'"
+    (click)="form.reset(); error.set(''); registration.showModal()"
+  >
+    <svg aria-hidden="true"><use href="/icons.svg#plus" /></svg>Cadastrar equipamento
+  </button>
+</header>
+<div class="status-row">
+  <div class="segments" role="group" aria-label="Filtrar por status">
+    @for (tab of tabs(); track tab.id) {
+      <button
+        [attr.aria-pressed]="health() === tab.id"
+        [class]="tab.id"
+        (click)="health.set(tab.id)"
+      >
+        <svg aria-hidden="true"><use [attr.href]="'/icons.svg#' + tab.icon" /></svg>
+        {{ tab.label }} ({{ tab.count }})
+      </button>
+    }
+  </div>
+</div>
+<div class="tools">
+  <label class="control search">
+    <svg aria-hidden="true"><use href="/icons.svg#search" /></svg>
+    <input
+      type="search"
+      placeholder="Buscar por nome ou tag..."
+      aria-label="Buscar por nome ou tag"
+      [(ngModel)]="query"
+    />
+  </label>
+  <label class="control">
+    <svg aria-hidden="true"><use href="/icons.svg#layers" /></svg>
+    <select aria-label="Setor" [(ngModel)]="sector">
+      <option value="">Todos os setores</option>
+      @for (item of sectors(); track item) {
+        <option>{{ item }}</option>
+      }
+    </select>
+    <svg aria-hidden="true" class="chevron"><use href="/icons.svg#down" /></svg>
+  </label>
+  <label class="control">
+    <svg aria-hidden="true"><use href="/icons.svg#display" /></svg>
+    <select aria-label="Tipo de equipamento" [(ngModel)]="type">
+      <option value="">Todos os tipos</option>
+      @for (item of types(); track item) {
+        <option>{{ item }}</option>
+      }
+    </select>
+    <svg aria-hidden="true" class="chevron"><use href="/icons.svg#down" /></svg>
+  </label>
+  <button
+    class="control filter"
+    [attr.aria-expanded]="expanded()"
+    [class.active]="advancedCount()"
+    (click)="expanded.set(!expanded())"
+  >
+    <svg aria-hidden="true"><use href="/icons.svg#filter" /></svg>Filtros
+    @if (advancedCount()) {
+      ({{ advancedCount() }})
+    }
+  </button>
+  <div class="segments modes" role="group" aria-label="Visualização">
+    <button [attr.aria-pressed]="!list()" (click)="list.set(false)">
+      <svg aria-hidden="true"><use href="/icons.svg#grid" /></svg>Grade
+    </button>
+    <button [attr.aria-pressed]="list()" (click)="list.set(true)">
+      <svg aria-hidden="true"><use href="/icons.svg#list" /></svg>Lista
+    </button>
+  </div>
+</div>
+@if (expanded()) {
+  <div class="advanced">
+    <label
+      >Temperatura mínima (°C)<input
+        type="number"
+        step="0.1"
+        [(ngModel)]="minTemp"
+        placeholder="Sem limite"
+    /></label>
+    <label
+      >Vibração mínima (mm/s)<input
+        type="number"
+        min="0"
+        step="0.1"
+        [(ngModel)]="minVib"
+        placeholder="Sem limite"
+    /></label>
+    <button (click)="reset()">Limpar filtros</button>
+  </div>
+}
+<section [class.list]="list()" aria-label="Catálogo de equipamentos">
+  @for (card of cards(); track card.asset.id) {
+    @let asset = card.asset;
+    <article [class]="asset.health">
+      <div class="identity">
+        <h2 [title]="asset.name">{{ asset.code }}</h2>
+        <div class="sector" [title]="asset.sector">
+          <svg aria-hidden="true"><use href="/icons.svg#layers" /></svg
+          ><span>Setor: {{ asset.sector }}</span>
+        </div>
+      </div>
+      <span class="badge">
+        <svg aria-hidden="true">
+          <use
+            [attr.href]="
+              '/icons.svg#' +
+              (asset.health === 'operational'
+                ? 'check-ring'
+                : asset.health === 'anomaly'
+                  ? 'alert-triangle'
+                  : 'clock-ring')
+            "
+          />
+        </svg>
+        {{ labels[asset.health] }}
+      </span>
+      <button
+        class="image"
+        [attr.aria-label]="'Inspecionar ' + asset.code + ' em 3D'"
+        title="Inspeção 3D"
+        (click)="inspect.emit(asset)"
+      >
+        <span [style.background-position]="card.position"></span>
+      </button>
+      <div class="readings">
+        @for (metric of card.metrics; track metric.label) {
+          <div class="metric">
+            <svg aria-hidden="true"><use [attr.href]="'/icons.svg#' + metric.icon" /></svg>
+            <div>
+              {{ metric.label }}<strong>{{ metric.value }}</strong>
+            </div>
+            @if (metric.path; as path) {
+              <svg class="spark" viewBox="0 0 110 36" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient [attr.id]="metric.gradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="currentColor" stop-opacity=".23" />
+                    <stop offset="1" stop-color="currentColor" stop-opacity=".015" />
+                  </linearGradient>
+                </defs>
+                <path
+                  [attr.d]="path.areaPath"
+                  stroke="none"
+                  [attr.fill]="'url(#' + metric.gradient + ')'"
+                />
+                <path [attr.d]="path.linePath" vector-effect="non-scaling-stroke" />
+              </svg>
+            }
+          </div>
+        }
+      </div>
+      <footer>
+        <button class="open" (click)="monitor.emit(asset)">
+          Abrir monitoramento <svg aria-hidden="true"><use href="/icons.svg#arrow" /></svg>
+        </button>
+        <div
+          class="actions"
+          (focusout)="!$any($event.currentTarget).contains($event.relatedTarget) && menu.set(null)"
+        >
+          <button
+            class="more"
+            [attr.aria-label]="'Ações de ' + asset.code"
+            [attr.aria-expanded]="menu() === asset.id"
+            (click)="menu.set(menu() === asset.id ? null : asset.id)"
+          >
+            <svg aria-hidden="true"><use href="/icons.svg#more" /></svg>
+          </button>
+          @if (menu() === asset.id) {
+            <div class="popover">
+              <button (click)="menu.set(null); inspect.emit(asset)">Inspeção 3D</button>
+              <button (click)="menu.set(null); maintain.emit(asset)">Agendar manutenção</button>
+            </div>
+          }
+        </div>
+      </footer>
+    </article>
+  } @empty {
+    <div class="empty" role="status">
+      <h2>Nenhum equipamento encontrado</h2>
+      <button (click)="reset()">Limpar filtros</button>
+    </div>
+  }
+</section>
+@if (total()) {
+  <div class="pagination">
+    <span aria-live="polite"
+      >{{ start() + 1 }}–{{ start() + cards().length }} de {{ total() }}</span
+    >
+    <nav aria-label="Páginas do catálogo">
+      <button
+        aria-label="Página anterior"
+        [disabled]="current() <= 1"
+        (click)="page.set(current() - 1)"
+      >
+        <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+      </button>
+      @for (n of pages(); track n) {
+        <button [attr.aria-current]="current() === n ? 'page' : null" (click)="page.set(n)">
+          {{ n }}
+        </button>
+      }
+      <button
+        aria-label="Próxima página"
+        [disabled]="current() >= pages().length"
+        (click)="page.set(current() + 1)"
+      >
+        <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+      </button>
+    </nav>
+  </div>
+}
+<dialog #registration aria-labelledby="registration-title">
+  <header>
+    <h2 id="registration-title">Cadastrar equipamento</h2>
+    <button aria-label="Fechar" (click)="registration.close()">
+      <svg aria-hidden="true"><use href="/icons.svg#close" /></svg>
+    </button>
+  </header>
+  <form #form ngNoForm (submit)="register($event, registration)">
+    @if (mode() === 'demo') {
+      <p>
+        {{ unit().cityState }} · O cadastro e as leituras de demonstração ficam neste navegador.
+      </p>
+      <label
+        >Tipo<select required name="type">
+          @for (item of types(); track item) {
+            <option>{{ item }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Tag<input
+          required
+          name="tag"
+          maxlength="20"
+          placeholder="Ex. 105 ou MB-105"
+          pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,19}"
+      /></label>
+      <label
+        >Nome<input required name="name" maxlength="70" placeholder="Ex. Bomba de circulação"
+      /></label>
+      <label
+        >Setor<input
+          required
+          list="catalog-sectors"
+          name="sector"
+          maxlength="50"
+          placeholder="Selecione ou digite um setor"
+      /></label>
+      <datalist id="catalog-sectors">
+        @for (item of sectors(); track item) {
+          <option [value]="item"></option>
+        }
+      </datalist>
+      @if (error()) {
+        <span role="alert">{{ error() }}</span>
+      }
+      <button class="primary" type="submit">Cadastrar equipamento</button>
+    } @else {
+      <p>
+        Na operação integrada, a equipe de integração cadastra os equipamentos no servidor. Informe
+        a unidade {{ unit().id }}, a tag, o setor e os limites de temperatura e vibração do
+        equipamento.
+      </p>
+      <button type="button" class="primary" (click)="registration.close()">Entendi</button>
+    }
+  </form>
+</dialog>

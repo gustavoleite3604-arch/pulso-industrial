@@ -47,6 +47,232 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
 
   afterEach(() => vi.unstubAllGlobals());
 
+  async function openCatalog(): Promise<HTMLElement> {
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[1].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return page.querySelector<HTMLElement>('app-equipment-catalog')!;
+  }
+
+  it('paginates the fleet and keeps the filtered asset when opening monitoring', async () => {
+    const catalog = await openCatalog();
+    const click = (selector: string) => {
+      catalog.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    expect(catalog.querySelectorAll('article')).toHaveLength(6);
+    expect(catalog.querySelectorAll('.spark')).toHaveLength(12);
+    click('[aria-label="Próxima página"]');
+    expect(catalog.querySelector('.pagination')?.textContent).toContain('7–12 de 12');
+    click('.status-row .anomaly');
+    expect(catalog.querySelectorAll('article')).toHaveLength(1);
+    expect(catalog.querySelector('article h2')?.textContent).toContain('Motobomba #102');
+    click('.status-row .all');
+    click('.modes button:last-child');
+    const input = catalog.querySelector<HTMLInputElement>('input[type=search]')!;
+    input.value = 'eq-008';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(catalog.querySelectorAll('.list article')).toHaveLength(1);
+    click('.open');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[aria-label="Equipamento monitorado"]').value).toBe(
+      'eq-008',
+    );
+  });
+
+  it('keeps the catalog free of simulated curves when no sensor history has arrived', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const catalog = await openCatalog();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(catalog.querySelector('article.anomaly')?.textContent).toContain('93,2 °C');
+      expect(catalog.querySelector('article.offline')?.textContent).toContain('—');
+      expect(catalog.querySelector('.spark')).toBeNull();
+    });
+  });
+
+  async function openMonitoring(): Promise<HTMLElement> {
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[2].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return page.querySelector<HTMLElement>('app-monitoring')!;
+  }
+
+  it('shows two live curves and lets the operator pause, change range and select an asset', async () => {
+    const panel = await openMonitoring();
+    expect(panel.querySelector('app-pump-3d-viewer')).toBeTruthy();
+    expect(panel.querySelectorAll('.curve')).toHaveLength(2);
+    expect(panel.querySelector('footer')?.textContent).toContain('Temperatura do mancal');
+    panel.querySelector<HTMLButtonElement>('.controls button')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.live')?.textContent).toContain('Pausado');
+    const hourCount = panel.querySelectorAll('tbody tr').length;
+    const period = panel.querySelector<HTMLSelectElement>('.period select')!;
+    expect(period.value).toBe('1h');
+    period.value = '12h';
+    period.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('tbody tr').length).toBeGreaterThan(hourCount);
+    const asset = panel.querySelector<HTMLSelectElement>('.equipment select')!;
+    asset.value = 'eq-007';
+    asset.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(panel.querySelector('.badge')?.textContent).toContain('Operacional');
+    expect(panel.querySelector('footer')?.textContent).toContain('Operação normal');
+  });
+
+  it('uses sensor readings and never fills integrated charts with demo values', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openMonitoring();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(panel.querySelectorAll('tbody tr')).toHaveLength(1);
+      expect(panel.querySelector('.chart strong')?.textContent).toContain('93,2 °C');
+      expect(panel.querySelector('.blue strong')?.textContent).toContain('6,4 mm/s');
+      expect(panel.querySelector('.stats strong')?.textContent).toBe('—');
+      expect(panel.querySelector('.limit')?.textContent).toContain('85 °C');
+    });
+  });
+
+  async function openAnalytics(): Promise<HTMLElement> {
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[3].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return page.querySelector<HTMLElement>('app-analytics')!;
+  }
+
+  it('renders the analytics view with KPIs, dual trend charts, intelligent diagnosis and opens monitoring', async () => {
+    const panel = await openAnalytics();
+    expect(panel.querySelector('h1')?.textContent).toContain('Análises');
+    expect(panel.querySelectorAll('.kpi-card')).toHaveLength(4);
+    expect(panel.textContent).toContain('78,4 °C');
+    expect(panel.textContent).toContain('4,2 mm/s');
+    expect(panel.textContent).toContain('99,3%');
+    expect(panel.textContent).toContain('Tendências do equipamento');
+    expect(panel.textContent).toContain('Semana anterior');
+    expect(panel.querySelectorAll('.curve')).toHaveLength(2);
+    expect(panel.textContent).toContain('Aquecimento do mancal');
+    expect(panel.textContent).toContain('Solicitar inspeção do mancal.');
+
+    const periodSelect = panel.querySelector<HTMLSelectElement>('.period select')!;
+    periodSelect.value = '30d';
+    periodSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('Mês anterior');
+
+    const equipSelect = panel.querySelector<HTMLSelectElement>('.equipment select')!;
+    equipSelect.value = 'eq-007';
+    equipSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('Operação dentro da faixa nominal');
+
+    panel.querySelector<HTMLButtonElement>('.open-monitor-btn')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-monitoring')).toBeTruthy();
+  });
+
+  async function openAlerts(): Promise<HTMLElement> {
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[4].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return page.querySelector<HTMLElement>('app-alerts')!;
+  }
+
+  it('renders the master-detail alerts screen, switches selected alert, acknowledges to history and opens monitoring', async () => {
+    const panel = await openAlerts();
+    expect(panel.querySelector('h1')?.textContent).toContain('Alertas');
+    expect(panel.querySelector('.status-tabs button.active')?.textContent).toContain('Ativos (4)');
+    const cards = panel.querySelectorAll<HTMLButtonElement>('.alert-card');
+    expect(cards).toHaveLength(4);
+    expect(panel.querySelector('.detail-title')?.textContent).toContain(
+      'Temperatura do mancal elevada',
+    );
+    expect(panel.textContent).toContain('6,2 °C acima do limite');
+    expect(panel.textContent).toContain('Limite 85 °C');
+
+    // Select 4th alert: Bateria do sensor baixa
+    cards[3].click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.detail-title')?.textContent).toContain('Bateria do sensor baixa');
+    expect(panel.querySelector('.hero-reading strong')?.textContent).toContain('18%');
+
+    // Acknowledge selected alert and verify active count drops from 4 to 3
+    panel.querySelector<HTMLButtonElement>('.primary-action')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.status-tabs button.active')?.textContent).toContain('Ativos (3)');
+    expect(panel.querySelectorAll('.alert-card')).toHaveLength(3);
+
+    // Switch to Histórico tab and verify acknowledged alerts are listed
+    panel.querySelectorAll<HTMLButtonElement>('.status-tabs button')[1].click();
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('.alert-card').length).toBeGreaterThanOrEqual(2);
+
+    // Open monitoring from selected alert
+    panel.querySelector<HTMLButtonElement>('.monitor-link')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-monitoring')).toBeTruthy();
+  });
+
+  async function openMaintenance(): Promise<HTMLElement> {
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[5].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return page.querySelector<HTMLElement>('app-maintenance')!;
+  }
+
+  it('renders work orders, paginates, tracks checklist steps, starts service and jumps to alerts', async () => {
+    const panel = await openMaintenance();
+    expect(panel.querySelector('h1')?.textContent).toContain('Manutenção');
+    const kpiNumbers = Array.from(panel.querySelectorAll('.kpi-card strong')).map((n) =>
+      n.textContent?.trim(),
+    );
+    expect(kpiNumbers).toEqual(['3', '2', '4', '18']);
+    expect(panel.querySelectorAll('.order-row')).toHaveLength(5);
+    expect(panel.querySelector('.pagination-summary')?.textContent).toContain('1–5 de 9');
+    expect(panel.querySelector('.order-code')?.textContent).toContain('OS-0248');
+    expect(panel.querySelector('.checklist-progress')?.textContent).toBe('0/3');
+
+    // Check first checklist item -> 1/3
+    const firstCheck = panel.querySelector<HTMLInputElement>('.check-row input[type=checkbox]')!;
+    firstCheck.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.checklist-progress')?.textContent).toBe('1/3');
+
+    // Click Iniciar serviço -> OS-0248 moves from Pendente (3->2) to Em andamento (2->3)
+    panel.querySelector<HTMLButtonElement>('.start-service-btn')!.click();
+    fixture.detectChanges();
+    const updatedKpis = Array.from(panel.querySelectorAll('.kpi-card strong')).map((n) =>
+      n.textContent?.trim(),
+    );
+    expect(updatedKpis).toEqual(['2', '3', '4', '18']);
+
+    // Navigate to page 2 -> 6–9 de 9
+    panel.querySelector<HTMLButtonElement>('[aria-label="Próxima página"]')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.pagination-summary')?.textContent).toContain('6–9 de 9');
+    expect(panel.querySelectorAll('.order-row')).toHaveLength(4);
+
+    // Click Ver alerta on OS-0248 -> opens Alertas screen
+    panel.querySelector<HTMLButtonElement>('.alert-link')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-alerts')).toBeTruthy();
+  });
+
   it('uses the integrated readings and keeps the 3D viewer during a telemetry failure', async () => {
     fixture.destroy();
     mode = 'integrated';

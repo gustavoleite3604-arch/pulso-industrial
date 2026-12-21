@@ -77,7 +77,6 @@ test('ingestion, history pagination, alarm lifecycle and persistence', async () 
     assert.equal(recovered.latest[0].temperatureC, 75);
     assert.equal(recovered.alerts.length, 2);
     assert(recovered.alerts.every((alert) => alert.closedAt === origin + 4000));
-
     assert.equal((await api.send(sample(5000, 91))).status, 201);
     assert.equal((await api.send({ ...sample(6000), unitId: 'unit-cp2' })).status, 201);
     const page = await (await api.get('/history', { limit: '2' })).json();
@@ -91,6 +90,16 @@ test('ingestion, history pagination, alarm lifecycle and persistence', async () 
       [origin + 3000, origin + 4000, origin + 5000],
     );
     assert.equal(remaining.nextFrom, null);
+
+    const oldSample = sample(-90 * 60_000);
+    assert.equal((await api.send(oldSample)).status, 201);
+    const recent = await (await api.get('/snapshot', { range: '1h' })).json();
+    assert.equal(recent.range, '1h');
+    assert(recent.history.length > 0);
+    assert(recent.history.every((row) => row.recordedAt >= origin));
+    const halfDay = await (await api.get('/snapshot', { range: '12h' })).json();
+    assert.equal(halfDay.history[0].recordedAt, Date.parse(oldSample.recordedAt));
+    assert.equal((await api.get('/snapshot', { range: '2h' })).status, 400);
 
     await api.stop();
     api = await start(dir, 'integrated');

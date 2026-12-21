@@ -1,5 +1,11 @@
 import catalog from '../../../telemetry/assets.json';
-import { RouterLink } from '@angular/router';
+import { Alerts } from './alerts';
+import { Analytics } from './analytics';
+import { Maintenance } from './maintenance';
+import { Monitoring } from './monitoring';
+import { EquipmentCatalog } from './equipment-catalog';
+import { loadDemoEquipment } from './equipment-registration';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccountSession } from '../../account-session';
 import {
   Component,
@@ -109,7 +115,16 @@ const visitsKey = 'pulso-industrial.maintenance.v1';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [Pump3dViewer, NgTemplateOutlet, RouterLink],
+  imports: [
+    Alerts,
+    Analytics,
+    Maintenance,
+    Monitoring,
+    EquipmentCatalog,
+    Pump3dViewer,
+    NgTemplateOutlet,
+    RouterLink,
+  ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
 })
@@ -159,9 +174,11 @@ export class Dashboard {
     this.fleetAssets().find((a) => a.id === id)?.code ?? id;
 
   // Navigation & Popover UI Signals
-  protected readonly activeNav = signal<NavTabId>('dashboard');
+  protected readonly activeNav = signal<NavTabId>(inject(ActivatedRoute).snapshot.data['tab'] ?? 'dashboard');
   protected readonly searchQuery = signal<string>('');
   protected readonly searchFocused = signal<boolean>(false);
+  protected readonly monitorRange = signal<TimeRangeKey>('1h');
+  protected readonly sampleTime = signal(Date.now());
   protected readonly selectedRange = signal<TimeRangeKey>('24h');
   protected readonly selectedAssetScope = signal<string>('eq-102');
   protected readonly activeHealthFilter = signal<EquipmentHealth | 'all'>('all');
@@ -173,8 +190,14 @@ export class Dashboard {
   // Live Engine Controls
   protected readonly isLiveStreaming = signal<boolean>(true);
   protected readonly updateIntervalSec = signal<1 | 2 | 4>(2);
-  protected readonly tempCriticalLimit = signal<number>(88);
-  protected readonly vibCriticalLimit = signal<number>(6.2);
+  private readonly demoTempLimit = signal<number | null>(null);
+  private readonly demoVibLimit = signal<number | null>(null);
+  protected readonly tempCriticalLimit = computed(() =>
+    (this.demoData() ? this.demoTempLimit() : null) ?? this.activeAsset().tempLimit
+  );
+  protected readonly vibCriticalLimit = computed(() =>
+    (this.demoData() ? this.demoVibLimit() : null) ?? this.activeAsset().vibLimit
+  );
   protected readonly nowDate = signal<Date>(new Date());
   protected readonly secondsSinceLastSample = signal<number>(0);
 
@@ -220,6 +243,7 @@ export class Dashboard {
   } as const;
 
   protected readonly rangeLabels: Readonly<Record<TimeRangeKey, string>> = {
+    '1h': 'Última hora',
     '24h': 'Últimas 24h',
     '12h': 'Últimas 12h',
   };
@@ -227,7 +251,7 @@ export class Dashboard {
   // Real 12-Equipment Industrial Fleet
   private readonly demoFleet = signal<readonly EquipmentAsset[]>(catalog as EquipmentAsset[]);
   protected readonly telemetryMode = signal<'checking' | 'demo' | 'integrated'>('checking');
-  private readonly telemetryFailed = signal(false);
+  protected readonly telemetryFailed = signal(false);
   private readonly telemetryReady = signal(false);
   private readonly snapshot = signal<TelemetrySnapshot | null>(null);
   private readonly readAlertIds = signal<ReadonlySet<string>>(new Set());
@@ -241,7 +265,7 @@ export class Dashboard {
     const snapshot = this.snapshot();
     return snapshot?.unitId === this.selectedPlant().id ? snapshot : null;
   });
-  private readonly latestReadings = computed(
+  protected readonly latestReadings = computed(
     () => new Map(this.unitSnapshot()?.latest.map((reading) => [reading.assetId, reading])),
   );
   protected readonly fleetAssets = computed<readonly EquipmentAsset[]>(() => {
@@ -323,28 +347,86 @@ export class Dashboard {
       id: 'al-1',
       equipmentId: 'eq-102',
       equipment: 'Motobomba #102',
-      message: 'Superaquecimento no selo/mancal',
-      time: '10:17',
+      sector: 'Utilidades',
+      title: 'Temperatura do mancal elevada',
+      metricBadge: '91,2 °C',
+      message: 'Superaquecimento no selo/mancal (91,2 °C)',
+      time: '09:49',
       severity: 'critical',
       acknowledged: false,
+      iconKind: 'alert-triangle',
+      currentValue: 91.2,
+      limitValue: 85,
+      unit: '°C',
+      deltaLabel: '6,2 °C acima do limite',
     },
     {
       id: 'al-2',
-      equipmentId: 'eq-003',
-      equipment: 'Bomba #03',
-      message: 'Vibração acima do normal',
-      time: '09:45',
+      equipmentId: 'eq-102',
+      equipment: 'Motobomba #102',
+      sector: 'Utilidades',
+      title: 'Vibração acima do limite',
+      metricBadge: '5,1 mm/s',
+      message: 'Vibração acima do limite (5,1 mm/s)',
+      time: '09:46',
       severity: 'warning',
       acknowledged: false,
+      iconKind: 'pulse',
+      currentValue: 5.1,
+      limitValue: 4.5,
+      unit: 'mm/s',
+      deltaLabel: '0,6 mm/s acima do limite',
     },
     {
       id: 'al-3',
       equipmentId: 'eq-007',
-      equipment: 'Motor #07',
-      message: 'Operação normalizada',
-      time: '08:32',
+      equipment: 'Motor #101',
+      sector: 'Laminação',
+      title: 'Revisão próxima',
+      metricBadge: 'Em 3 dias',
+      message: 'Revisão preventiva programada em 3 dias',
+      time: '08:30',
+      severity: 'warning',
+      acknowledged: false,
+      iconKind: 'calendar',
+      currentValue: 3,
+      limitValue: 5,
+      unit: 'dias',
+      deltaLabel: 'Manutenção preventiva em 3 dias',
+    },
+    {
+      id: 'al-4',
+      equipmentId: 'eq-003',
+      equipment: 'Bomba #03',
+      sector: 'Circuito Hidráulico',
+      title: 'Bateria do sensor baixa',
+      metricBadge: '18%',
+      message: 'Bateria do sensor sem fio em 18%',
+      time: '07:15',
+      severity: 'info',
+      acknowledged: false,
+      iconKind: 'battery',
+      currentValue: 18,
+      limitValue: 25,
+      unit: '%',
+      deltaLabel: '7% abaixo do limite recomendado',
+    },
+    {
+      id: 'al-5',
+      equipmentId: 'eq-008',
+      equipment: 'Bomba #08',
+      sector: 'Refrigeração',
+      title: 'Operação normalizada',
+      metricBadge: '74,1 °C',
+      message: 'Temperatura estabilizada após ciclo de limpeza',
+      time: '06:40',
       severity: 'info',
       acknowledged: true,
+      iconKind: 'pulse',
+      currentValue: 74.1,
+      limitValue: 84,
+      unit: '°C',
+      deltaLabel: '9,9 °C abaixo do limite',
     },
   ]);
 
@@ -355,27 +437,32 @@ export class Dashboard {
       const temperature = alert.metric === 'temperatureC';
       const label = temperature ? 'Temperatura' : 'Vibração';
       const unit = temperature ? '°C' : 'mm/s';
+      const valText = `${this.number(alert.value, 1)} ${unit}`;
       return {
         id,
         equipmentId: alert.assetId,
         equipment: this.assetName(alert.assetId),
+        title: temperature ? 'Temperatura acima do limite' : 'Vibração acima do limite',
+        metricBadge: valText,
         time: this.sensorTime(alert.openedAt),
         message: `${label}: ${this.number(alert.value, 2)} ${unit} · Limite: ${this.number(alert.threshold, 2)} ${unit}${alert.closedAt === null ? '' : ' · Normalizado'}${alert.source === 'simulator' ? ' · Simulador' : ''}`,
         severity: temperature ? 'critical' : 'warning',
-        acknowledged: this.readAlertIds().has(id),
+        acknowledged: this.readAlertIds().has(id) || alert.closedAt !== null,
+        iconKind: temperature ? 'alert-triangle' : 'pulse',
+        currentValue: alert.value,
+        limitValue: alert.threshold,
+        unit,
       };
     });
   });
   private readonly telemetryQuery = computed(() =>
     new URLSearchParams({
       unitId: this.selectedPlant().id,
-      assetId:
-        (this.activeNav() === 'equipamentos' ? this.equipmentPreview() : undefined)?.id ??
-        this.activeAsset().id,
-      range: this.selectedRange(),
+      assetId: this.activeAsset().id,
+      range: this.activeNav() === 'monitoramento' ? this.monitorRange() : this.selectedRange(),
     }).toString(),
   );
-  private readonly sensorHistory = computed(() => {
+  protected readonly sensorHistory = computed(() => {
     const snapshot = this.unitSnapshot();
     const query = new URLSearchParams(this.telemetryQuery());
     return snapshot?.assetId === query.get('assetId') && snapshot?.range === query.get('range')
@@ -451,7 +538,9 @@ export class Dashboard {
         AbortSignal.any([pending.controller.signal, AbortSignal.timeout(5000)]),
       );
       if (this.pendingTelemetry !== pending || query !== this.telemetryQuery()) return;
+      this.sampleTime.set(Date.now());
       this.snapshot.set(snapshot);
+      if (snapshot.mode === 'demo') this.restoreEquipment();
       this.telemetryMode.set(snapshot.mode);
       this.telemetryFailed.set(false);
     } catch {
@@ -592,7 +681,7 @@ export class Dashboard {
         theme: 'blue',
         icon: 'factory',
         iconBoxClass: 'blue',
-        strokeColor: '#4da3ff',
+        strokeColor: 'var(--accent-blue)',
         gradientId: 'kpiBlueFill',
         fillTopOpacity: 0.34,
         series: this.kpiMonitoredWave(),
@@ -607,7 +696,7 @@ export class Dashboard {
         theme: 'green',
         icon: 'check-ring',
         iconBoxClass: 'green-ring',
-        strokeColor: '#22c55e',
+        strokeColor: 'var(--accent-green)',
         gradientId: 'kpiGreenFill',
         fillTopOpacity: 0.35,
         series: this.kpiOperationalWave(),
@@ -622,7 +711,7 @@ export class Dashboard {
         theme: 'amber',
         icon: 'alert-triangle',
         iconBoxClass: 'amber-tri',
-        strokeColor: '#f59e0b',
+        strokeColor: 'var(--accent-orange)',
         gradientId: 'kpiAmberFill',
         fillTopOpacity: 0.32,
         series: this.kpiAnomalyWave(),
@@ -637,7 +726,7 @@ export class Dashboard {
         theme: 'cyan',
         icon: 'clock-ring',
         iconBoxClass: 'cyan-ring',
-        strokeColor: '#38bdf8',
+        strokeColor: 'var(--accent-teal)',
         gradientId: 'kpiCyanFill',
         fillTopOpacity: 0.34,
         series: this.kpiAvailabilityWave(),
@@ -699,14 +788,14 @@ export class Dashboard {
       yLabelX: 26,
       warningThreshold: demo ? 83 : asset.tempLimit - 3,
       criticalThreshold: demo ? this.tempCriticalLimit() : asset.tempLimit,
-      strokeColor: '#fb923c',
+      strokeColor: 'var(--accent-orange)',
       areaGradientId: 'tempAreaGrad',
-      areaStartColor: '#f59e0b',
-      areaMidColor: '#f59e0b',
+      areaStartColor: 'var(--accent-orange)',
+      areaMidColor: 'var(--accent-orange)',
       glowFilterId: 'orangeLineGlow',
       dotHaloColor: 'rgba(251, 146, 60, 0.35)',
       dotFillColor: '#fff7ed',
-      dotStrokeColor: '#f59e0b',
+      dotStrokeColor: 'var(--accent-orange)',
       currentValue: latestTemp.toFixed(1),
       deltaText: `${tempDeltaSign}${tempDeltaPct.toFixed(1)}%`,
       deltaTone: tempDeltaPct <= 0 ? 'green' : 'orange',
@@ -726,7 +815,7 @@ export class Dashboard {
       yLabelX: 24,
       warningThreshold: demo ? 5.2 : asset.vibLimit - 0.5,
       criticalThreshold: demo ? this.vibCriticalLimit() : asset.vibLimit,
-      strokeColor: '#22d3ee',
+      strokeColor: 'var(--accent-teal)',
       areaGradientId: 'vibAreaGrad',
       areaStartColor: '#06b6d4',
       areaMidColor: '#0284c7',
@@ -758,7 +847,7 @@ export class Dashboard {
       currentValue: powerWindow[powerWindow.length - 1].value.toFixed(1),
       deltaText: '',
       deltaTone: 'green',
-      strokeColor: '#b89aff',
+      strokeColor: 'var(--accent-violet)',
       areaGradientId: 'loadGrad',
       areaStartColor: '#9d76ec',
       areaMidColor: '#8064b0',
@@ -808,7 +897,7 @@ export class Dashboard {
         label: 'Em Manutenção',
         count: maintCount,
         percentage: maintPct,
-        stroke: '#f59e0b',
+        stroke: 'var(--accent-orange)',
         dotTone: 'amber',
       },
       {
@@ -849,7 +938,7 @@ export class Dashboard {
         value: `${Math.round(summary.totalPowerKw)} kW`,
         deltaText: `${powerDelta >= 0 ? '↑ +' : '▼ '}${powerDelta.toFixed(1)}%`,
         deltaTone: 'positive',
-        strokeColor: '#38bdf8',
+        strokeColor: 'var(--accent-teal)',
         gradientId: 'powerWaveGrad',
         series: this.powerSparkSeries(),
       },
@@ -860,7 +949,7 @@ export class Dashboard {
         value: `${Math.round(summary.avgEfficiency)}%`,
         deltaText: `${effDelta >= 0 ? '↑ +' : '▼ '}${effDelta.toFixed(1)}%`,
         deltaTone: 'positive',
-        strokeColor: '#22c55e',
+        strokeColor: 'var(--accent-green)',
         gradientId: 'effWaveGrad',
         series: this.efficiencySparkSeries(),
       },
@@ -917,7 +1006,7 @@ export class Dashboard {
   protected readonly pumpTechnicalDatasheet = computed<readonly PumpTechnicalSpecGroup[]>(() => {
     const asset = this.inspectedAsset();
     return getAsset3dCatalogEntry(
-      asset.id,
+      asset.modelId ?? asset.id,
       asset.code,
       asset.name,
       this.pump3dTelemetry(),
@@ -995,85 +1084,23 @@ export class Dashboard {
     this.alerts().slice(0, 3),
   );
 
-  protected readonly filteredFleetAssets = computed<readonly EquipmentAsset[]>(() => {
-    const query = this.normalizeEquipmentSearch(this.equipmentQuery());
-    const health = this.activeHealthFilter();
-    const type = this.equipmentTypeFilter();
-
-    return this.fleetAssets().filter((asset) => {
-      return (
-        (health === 'all' || asset.health === health) &&
-        (!type || this.equipmentType(asset) === type) &&
-        this.normalizeEquipmentSearch(`${asset.code} ${asset.name} ${asset.id}`).includes(query)
-      );
-    });
-  });
-
-  protected readonly equipmentQuery = signal('');
-  protected readonly equipmentTypeFilter = signal('');
-  protected readonly equipmentTypes = computed(() =>
-    [...new Set(this.fleetAssets().map((asset) => this.equipmentType(asset)))].sort(),
-  );
-  protected readonly equipmentPreview = computed<EquipmentAsset | undefined>(
-    () =>
-      this.filteredFleetAssets().find((asset) => asset.id === this.selectedAssetScope()) ??
-      this.filteredFleetAssets()[0],
-  );
   protected readonly equipmentHealthLabels: Record<EquipmentHealth, string> = {
     operational: 'Operacional',
     anomaly: 'Crítico',
     maintenance: 'Em manutenção',
     offline: 'Offline',
   };
-  protected readonly equipmentChart = computed(() => {
-    const asset = this.equipmentPreview();
-    if (!asset) return null;
-    const samples = (
-      !this.demoData()
-        ? this.sensorSamples('temperatureC')
-        : asset.id === this.selectedAssetScope()
-          ? this.liveTempSamples()
-          : seedAssetSeries(INITIAL_TEMP_VALUES, asset.temperature, this.nowDate().getTime())
-    ).slice(-12);
-    if (!samples.length) return null;
-    const readings = samples.map((sample) => sample.value);
-    const min = Math.floor((Math.min(...readings) - 1) / 2) * 2;
-    const step = Math.max(2, Math.ceil((Math.max(...readings) - min + 1) / 4));
-    return buildTelemetryChartView({
-      ...this.telemetryChartsView()[0],
-      yLabelX: 29,
-      warningThreshold: asset.tempLimit - 3,
-      criticalThreshold: asset.tempLimit,
-      yMin: min,
-      yMax: min + step * 4,
-      yTicks: Array.from({ length: 5 }, (_, index) => min + step * (4 - index)),
-      xLabels: [...new Set([0, Math.floor(samples.length / 2), samples.length - 1])].map(
-        (index) => samples[index].timestamp,
-      ),
-      samples,
-    });
-  });
-
-  protected equipmentType(asset: EquipmentAsset): string {
-    const [type] = asset.code.split(' ');
-    return type === 'Motobomba' ? 'Bomba' : type;
-  }
-
-  protected equipmentIcon(asset: EquipmentAsset): string {
-    const icons: Record<string, string> = {
-      Bomba: 'pump-chip',
-      Motor: 'monitor',
-      Compressor: 'factory',
-      Turbina: 'gear',
-      Exaustor: 'pulse',
-      Esteira: 'trend-up',
-      Gerador: 'bolt',
-    };
-    return icons[this.equipmentType(asset)] ?? 'gear';
-  }
-
   protected equipmentNumber(value: number, decimals = 1): string {
     return Number.isFinite(value) ? value.toFixed(decimals).replace('.', ',') : '—';
+  }
+
+  private restoreEquipment(): void {
+    const base = this.demoFleet().filter((asset) => !asset.modelId);
+    this.demoFleet.set([...base, ...loadDemoEquipment(this.selectedPlant().id)]);
+  }
+
+  protected addEquipment(asset: EquipmentAsset): void {
+    this.demoFleet.update((assets) => [...assets, asset]);
   }
 
   protected selectEquipment(asset: EquipmentAsset): void {
@@ -1085,14 +1112,6 @@ export class Dashboard {
   protected openEquipmentMonitoring(asset: EquipmentAsset): void {
     this.selectEquipment(asset);
     this.selectNav('monitoramento');
-  }
-
-  private normalizeEquipmentSearch(value: string): string {
-    return value
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
-      .trim()
-      .toLowerCase();
   }
 
   // =========================================================================
@@ -1134,6 +1153,7 @@ export class Dashboard {
     });
 
     this.demoFleet.set(updatedFleet);
+    this.sampleTime.set(timestampDate.getTime());
 
     // 2. Determine next Temperature & Vibration sample (either selected equipment or plant telemetry)
     const scopedAsset = scope === 'all' ? null : (updatedFleet.find((a) => a.id === scope) ?? null);
@@ -1255,9 +1275,9 @@ export class Dashboard {
   // =========================================================================
   protected selectNav(id: NavTabId): void {
     if (id === 'equipamentos') {
-      this.equipmentQuery.set('');
-      this.equipmentTypeFilter.set('');
+      this.activeHealthFilter.set('all');
     }
+    this.feedback.set('');
     this.activeNav.set(id);
     this.mobileMenu.set(false);
     this.searchQuery.set('');
@@ -1302,8 +1322,8 @@ export class Dashboard {
       return;
     }
     if (q.includes('anomalia') || q.includes('alerta')) {
-      this.activeHealthFilter.set('anomaly');
       this.selectNav('equipamentos');
+      this.activeHealthFilter.set('anomaly');
       return;
     }
     this.searchFocused.set(true);
@@ -1330,8 +1350,8 @@ export class Dashboard {
         this.selectNav('relatorios');
         break;
       case 'anomalias':
-        this.activeHealthFilter.set('anomaly');
         this.selectNav('equipamentos');
+        this.activeHealthFilter.set('anomaly');
         break;
     }
   }
@@ -1415,6 +1435,7 @@ export class Dashboard {
       return;
     }
     const assetId = target.value;
+    this.feedback.set('');
     this.selectedAssetScope.set(assetId);
 
     if (assetId === 'all') {
@@ -1449,14 +1470,14 @@ export class Dashboard {
   protected onTempLimitInput(event: Event): void {
     const target = event.target;
     if (target instanceof HTMLInputElement) {
-      this.tempCriticalLimit.set(Number(target.value));
+      this.demoTempLimit.set(Number(target.value));
     }
   }
 
   protected onVibLimitInput(event: Event): void {
     const target = event.target;
     if (target instanceof HTMLInputElement) {
-      this.vibCriticalLimit.set(Number(target.value));
+      this.demoVibLimit.set(Number(target.value));
     }
   }
 
@@ -1465,8 +1486,8 @@ export class Dashboard {
       this.openAnomalyDetails();
       return;
     }
-    this.activeHealthFilter.set(filterHealth);
     this.selectNav('equipamentos');
+    this.activeHealthFilter.set(filterHealth);
   }
 
   // Interactive SVG Chart Mouse Tracking
@@ -1589,7 +1610,11 @@ export class Dashboard {
   }
 
   protected selectPlantUnit(unit: PlantUnitOption): void {
+    this.feedback.set('');
+    const custom = this.activeAsset().modelId;
     this.selectedPlant.set(unit);
+    if (this.telemetryMode() === 'demo') this.restoreEquipment();
+    if (custom) this.selectEquipment(this.fleetAssets()[0]);
     this.showPlantMenu.set(false);
   }
 
@@ -1612,6 +1637,27 @@ export class Dashboard {
     this.demoAlerts.update((list) => list.map((a) => ({ ...a, acknowledged: true })));
   }
 
+  protected openAlertMonitoring(alert: AlertItem): void {
+    const found = this.fleetAssets().find((a) => a.id === alert.equipmentId);
+    if (found) {
+      this.selectEquipment(found);
+    }
+    this.selectNav('monitoramento');
+  }
+
+  protected openAlertMaintenance(
+    alert: AlertItem,
+    form: HTMLFormElement,
+    dialog: HTMLDialogElement,
+  ): void {
+    const found = this.fleetAssets().find((a) => a.id === alert.equipmentId);
+    if (found) {
+      this.selectEquipment(found);
+    }
+    form.reset();
+    dialog.showModal();
+  }
+
   protected inspectAlertEquipment(alert: AlertItem): void {
     this.acknowledgeAlert(alert.id);
     if (alert.equipmentId === 'eq-102') {
@@ -1625,8 +1671,14 @@ export class Dashboard {
     }
   }
 
-  protected setHealthFilter(filter: EquipmentHealth | 'all'): void {
-    this.activeHealthFilter.set(filter);
+  protected recordScheduledVisit(visit: MaintenanceVisit): void {
+    const visits = [...this.visits(), visit].sort((a, b) => a.date.localeCompare(b.date));
+    this.visits.set(visits);
+    try {
+      localStorage.setItem(visitsKey, JSON.stringify(visits));
+    } catch {
+      /* Session-only fallback */
+    }
   }
 
   protected scheduleVisit(

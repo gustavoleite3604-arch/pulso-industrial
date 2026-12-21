@@ -43,7 +43,7 @@ Substitua a data do exemplo pelo instante de coleta. A API valida números entre
 | --- | --- |
 | `POST /api/telemetry/readings` | Retorna `201` ao gravar, `200` ao receber uma duplicata idêntica e `409` quando já há outra leitura do mesmo ativo e unidade naquele instante. Reutilize o mesmo corpo ao repetir uma tentativa. |
 | `GET /api/telemetry/history` | Recebe `unitId`, `assetId`, `from` inclusivo, `to` exclusivo e `limit` entre 1 e 1000. `from` e `to` usam ISO UTC. Passe `nextFrom` como `from` para avançar uma página. Preserve o `to` ao paginar um intervalo fixo. |
-| `GET /api/telemetry/snapshot` | Recebe `unitId`, `assetId` e `range` de `12h` ou `24h`. Fornece a leitura mais recente de cada ativo, até 120 amostras para o gráfico selecionado e os últimos 100 alertas, com os abertos primeiro. |
+| `GET /api/telemetry/snapshot` | Recebe `unitId`, `assetId` e `range` de `1h`, `12h` ou `24h`. Fornece a leitura mais recente de cada ativo, até 120 amostras para o gráfico selecionado e os últimos 100 alertas, com os abertos primeiro. |
 
 As respostas usam milissegundos desde a época Unix para os instantes das medições e dos alertas. `nextFrom` usa ISO UTC ou `null`.
 

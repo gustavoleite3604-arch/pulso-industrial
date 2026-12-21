@@ -2,12 +2,22 @@
   #rootEl
   class="pump-viewer-root"
   [class.expanded]="expanded()"
+  [class.compact]="compact()"
   [class.fullscreen]="isFullscreen()"
 >
   <!-- 3D CANVAS STAGE -->
   <div class="canvas-stage" #stageEl>
+    @if (unavailable() && monitoring()) {
+      <div class="fallback" [style.background-position]="photoPosition(assetId())"></div>
+      <span class="notice">Prévia estática · 3D indisponível neste navegador</span>
+    }
     <!-- Top HUD Mode Controls -->
-    <div class="hud-toolbar" role="toolbar" aria-label="Modos de visualização 3D">
+    <div
+      class="hud-toolbar"
+      [class.hidden]="unavailable() && compact()"
+      role="toolbar"
+      aria-label="Modos de visualização 3D"
+    >
       @if (isFullscreen()) {
         <div class="fs-asset-badge">
           <strong>{{ assetCode() }}</strong>
@@ -18,7 +28,8 @@
       <button
         type="button"
         class="hud-btn"
-        [class.active]="autoRotate()"
+        [class.active]="compact() ? viewMode() === 'standard' : autoRotate()"
+        [attr.aria-pressed]="autoRotate()"
         (click)="toggleAutoRotate()"
         title="Rotação automática 360°"
       >
@@ -36,6 +47,7 @@
       <button
         type="button"
         class="hud-btn"
+        [style.display]="compact() ? 'none' : null"
         [class.active]="viewMode() === 'exploded'"
         (click)="setMode('exploded')"
         title="Separar peças do equipamento (Vista Explodida)"
@@ -66,7 +78,7 @@
         </button>
       }
 
-      @if (!expanded() && !isFullscreen()) {
+      @if (!expanded() && !isFullscreen() && !compact()) {
         <button
           type="button"
           class="hud-btn expand-btn"
@@ -120,7 +132,24 @@
 
     <!-- 3D Projected Interactive Hotspot Pins -->
     @for (spot of projectedHotspots(); track spot.id) {
-      @if (spot.visible) {
+      @if (compact()) {
+        @if (
+          spot.id === 'seal_bearing' && spot.visible && temperature() !== '—' && !unavailable()
+        ) {
+          <div
+            class="probe"
+            [style.left.px]="spot.screenX"
+            [style.top.px]="spot.screenY"
+            [style.--room]="spot.screenY - 92 + 'px'"
+            [class.hot]="telemetry().temperatureC > tempLimit()"
+          >
+            <span
+              >{{ assetId() === 'eq-102' && demo() ? 'Mancal' : 'Temperatura' }} ·
+              {{ temperature() }}</span
+            >
+          </div>
+        }
+      } @else if (spot.visible) {
         <button
           type="button"
           class="hotspot-pin"
@@ -140,9 +169,11 @@
 
     <!-- Bottom Live Telemetry HUD Overlay -->
     <div class="stage-bottom-bar">
-      <div class="live-hydraulics">
+      <div class="live-hydraulics" [style.display]="monitoring() && !demo() ? 'none' : null">
         @for (metric of hudMetrics(); track $index; let last = $last) {
-          <span><strong>{{ metric.value }}</strong> {{ metric.unit }}</span>
+          <span
+            ><strong>{{ metric.value }}</strong> {{ metric.unit }}</span
+          >
           @if (!last) {
             <span class="sep">•</span>
           }
@@ -159,7 +190,7 @@
   </div>
 
   <!-- TECHNICAL SPECIFICATIONS PANEL FOR SELECTED 3D PART -->
-  @if (!isFullscreen() || showFullscreenSpecs()) {
+  @if (!compact() && (!isFullscreen() || showFullscreenSpecs())) {
     <div class="part-specs-box">
       <div class="part-tabs" role="tablist" aria-label="Componentes do equipamento 3D">
         @for (part of hotspotsConfig(); track part.id) {
@@ -187,9 +218,15 @@
             </div>
             <span class="part-status-pill" [class]="activePart.status">
               @switch (activePart.status) {
-                @case ('critical') { Superaquecimento }
-                @case ('warning') { Atenção }
-                @default { Nominal }
+                @case ('critical') {
+                  Superaquecimento
+                }
+                @case ('warning') {
+                  Atenção
+                }
+                @default {
+                  Nominal
+                }
               }
             </span>
           </div>

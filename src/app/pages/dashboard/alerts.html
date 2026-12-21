@@ -1,0 +1,268 @@
+<header class="alerts-header">
+  <h1>Alertas</h1>
+
+  <button type="button" class="config-btn" (click)="configure.emit()">
+    <svg aria-hidden="true"><use href="/icons.svg#settings" /></svg>
+    <span>Configurar alertas</span>
+  </button>
+</header>
+
+<div class="filters-bar">
+  <div class="status-tabs" role="tablist" aria-label="Filtro de estado dos alertas">
+    <button
+      type="button"
+      role="tab"
+      [class.active]="tab() === 'active'"
+      [attr.aria-selected]="tab() === 'active'"
+      (click)="selectTab('active')"
+    >
+      Ativos ({{ activeCount() }})
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="tab() === 'history'"
+      [attr.aria-selected]="tab() === 'history'"
+      (click)="selectTab('history')"
+    >
+      Histórico
+    </button>
+  </div>
+
+  <div class="filter-controls">
+    <label class="control">
+      <svg class="lead-icon" aria-hidden="true"><use href="/icons.svg#display" /></svg>
+      <select
+        aria-label="Filtrar alertas por equipamento"
+        [value]="equipmentFilter()"
+        (change)="equipmentFilter.set($any($event.target).value)"
+      >
+        <option value="all">Todos os equipamentos</option>
+        @for (eq of equipmentOptions(); track eq.id) {
+          <option [value]="eq.id">{{ eq.label }}</option>
+        }
+      </select>
+      <svg class="chevron" aria-hidden="true"><use href="/icons.svg#down" /></svg>
+    </label>
+
+    <label class="control">
+      <svg class="lead-icon" aria-hidden="true"><use href="/icons.svg#layers" /></svg>
+      <select
+        aria-label="Filtrar alertas por prioridade"
+        [value]="priorityFilter()"
+        (change)="priorityFilter.set($any($event.target).value)"
+      >
+        <option value="all">Todas as prioridades</option>
+        <option value="critical">Crítico</option>
+        <option value="warning">Atenção</option>
+        <option value="info">Informativo</option>
+      </select>
+      <svg class="chevron" aria-hidden="true"><use href="/icons.svg#down" /></svg>
+    </label>
+  </div>
+</div>
+
+<div class="alerts-workspace">
+  <section class="list-panel panel" aria-labelledby="alerts-list-heading">
+    <div class="list-head">
+      <h2 id="alerts-list-heading">
+        <svg class="bell-icon" aria-hidden="true"><use href="/icons.svg#bell" /></svg>
+        <span>{{ tab() === 'active' ? 'Alertas ativos' : 'Histórico de alertas' }}</span>
+      </h2>
+
+      <label class="control sort-control">
+        <svg class="lead-icon" aria-hidden="true"><use href="/icons.svg#sort" /></svg>
+        <select
+          aria-label="Ordenar alertas"
+          [value]="sortBy()"
+          (change)="sortBy.set($any($event.target).value)"
+        >
+          <option value="priority">Por prioridade</option>
+          <option value="recent">Mais recentes</option>
+        </select>
+        <svg class="chevron" aria-hidden="true"><use href="/icons.svg#down" /></svg>
+      </label>
+    </div>
+
+    <div class="alert-items" role="listbox" aria-label="Lista de alertas">
+      @for (item of visibleAlerts(); track item.id) {
+        <button
+          type="button"
+          role="option"
+          class="alert-card"
+          [class.selected]="selectedAlert()?.id === item.id"
+          [class]="
+            'alert-card ' + item.severity + (selectedAlert()?.id === item.id ? ' selected' : '')
+          "
+          [attr.aria-selected]="selectedAlert()?.id === item.id"
+          (click)="selectAlert(item.id)"
+        >
+          <span class="item-medallion" [class]="item.severity" aria-hidden="true">
+            <svg><use [attr.href]="'/icons.svg#' + item.icon" /></svg>
+          </span>
+
+          <span class="item-copy">
+            <span class="item-title-line">
+              <strong>{{ item.title }}</strong>
+              <span class="prio-tag" [class]="item.severity">{{ item.severityLabel }}</span>
+            </span>
+            <span class="item-sub">{{ item.subtitle }}</span>
+          </span>
+
+          <time class="item-time">{{ item.time }}</time>
+        </button>
+      } @empty {
+        <p class="empty-list" role="status">
+          {{
+            unavailable()
+              ? 'API de telemetria indisponível.'
+              : tab() === 'active'
+                ? 'Nenhum alerta ativo para os filtros selecionados.'
+                : 'Nenhum alerta reconhecido no histórico.'
+          }}
+        </p>
+      }
+    </div>
+  </section>
+
+  <section class="detail-panel panel" aria-live="polite">
+    @if (selectedAlert(); as active) {
+      <div class="detail-top">
+        <span class="detail-pill" [class]="active.severity">
+          <svg aria-hidden="true">
+            <use
+              [attr.href]="
+                '/icons.svg#' + (active.severity === 'info' ? 'info' : 'alert-triangle')
+              "
+            />
+          </svg>
+          <span>{{ active.severityLabel }}</span>
+        </span>
+        <time class="detail-date">Hoje, {{ active.time }}</time>
+      </div>
+
+      <h2 class="detail-title">{{ active.title }}</h2>
+      <p class="detail-asset">{{ active.detailSubtitle }}</p>
+
+      <div class="hero-reading" [class]="active.severity">
+        <strong>{{ active.heroValue }}</strong>
+        <span class="hero-sep" aria-hidden="true"></span>
+        <span class="hero-delta">{{ active.deltaText }}</span>
+      </div>
+
+      @if (detailChart(); as chart) {
+        <div class="detail-chart" [class]="chart.tone">
+          <div class="plot">
+            <span class="axis-title">{{ chart.axisLabel }}</span>
+
+            @for (tick of chart.ticks; track $index) {
+              <div class="grid-h" [style.top.%]="tick.topPct">
+                <span>{{ tick.label }}</span>
+              </div>
+            }
+
+            @for (timeLabel of chart.xLabels; track $index) {
+              <div class="grid-v" [style.left.%]="($index * 100) / 3">
+                <span>{{ timeLabel }}</span>
+              </div>
+            }
+
+            <svg
+              class="curve"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              role="img"
+              [attr.aria-label]="active.title + ' — ' + chart.calloutText"
+            >
+              <defs>
+                <linearGradient id="alertDetailFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="currentColor" stop-opacity="0.26" />
+                  <stop offset="1" stop-color="currentColor" stop-opacity="0.02" />
+                </linearGradient>
+              </defs>
+              <path [attr.d]="chart.areaPath" stroke="none" fill="url(#alertDetailFill)" />
+              <path
+                [attr.d]="chart.linePath"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+
+            @if (chart.limitTopPct !== null) {
+              <div class="limit-line" [style.top.%]="chart.limitTopPct">
+                <span>{{ chart.limitLabel }}</span>
+              </div>
+            }
+
+            <div
+              class="end-drop"
+              [style.left.%]="chart.endX"
+              [style.top.%]="chart.endY"
+              aria-hidden="true"
+            ></div>
+
+            <div
+              class="callout-anchor"
+              [style.left.%]="chart.endX"
+              [style.top.%]="chart.endY"
+              aria-hidden="true"
+            >
+              <span class="peak-callout">{{ chart.calloutText }}</span>
+              <span class="callout-stem"></span>
+            </div>
+
+            <i class="end-dot" [style.left.%]="chart.endX" [style.top.%]="chart.endY"></i>
+          </div>
+        </div>
+      } @else {
+        <div class="empty-detail-chart">
+          <p>
+            {{
+              unavailable()
+                ? 'API de telemetria indisponível.'
+                : 'Sem curva recente disponível para esta ocorrência.'
+            }}
+          </p>
+        </div>
+      }
+
+      <button
+        type="button"
+        class="monitor-link"
+        (click)="openMonitoring.emit(active.raw)"
+      >
+        <span>Abrir monitoramento</span>
+        <svg aria-hidden="true"><use href="/icons.svg#arrow-ne" /></svg>
+      </button>
+
+      <div class="detail-actions">
+        <button
+          type="button"
+          class="secondary-action"
+          (click)="scheduleMaintenance.emit(active.raw)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#calendar" /></svg>
+          <span>Agendar manutenção</span>
+        </button>
+
+        <button
+          type="button"
+          class="primary-action"
+          [disabled]="active.raw.acknowledged"
+          (click)="acknowledge.emit(active.id)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#check" /></svg>
+          <span>{{ active.raw.acknowledged ? 'Alerta reconhecido' : 'Reconhecer alerta' }}</span>
+        </button>
+      </div>
+    } @else {
+      <div class="empty-detail">
+        <svg aria-hidden="true"><use href="/icons.svg#check-ring" /></svg>
+        <h3>Nenhum alerta selecionado</h3>
+        <p>Todos os alertas desta visualização foram tratados ou filtrados.</p>
+      </div>
+    }
+  </section>
+</div>

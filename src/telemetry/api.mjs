@@ -193,7 +193,7 @@ export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
 
   router.get('/snapshot', (req, res) => {
     const { unitId, assetId, range = '24h' } = req.query;
-    if (!units.has(unitId) || !devices.has(assetId) || !['12h', '24h'].includes(range))
+    if (!units.has(unitId) || !devices.has(assetId) || !['1h', '12h', '24h'].includes(range))
       return res.status(400).json({ error: 'Unidade, ativo ou período inválido.' });
 
     const context = { mode, unitId, assetId, range };

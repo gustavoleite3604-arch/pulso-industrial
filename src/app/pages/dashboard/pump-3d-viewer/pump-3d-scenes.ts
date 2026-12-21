@@ -203,6 +203,7 @@ function buildFinnedMotor(
   radius = 0.62,
   length = 1.24,
   vertical = false,
+  detailed = false,
 ): THREE_TYPES.Group {
   const { THREE } = p;
   const motorGroup = new THREE.Group();
@@ -214,17 +215,22 @@ function buildFinnedMotor(
   statorBarrel.rotation.z = Math.PI / 2;
   motorGroup.add(statorBarrel);
 
-  const finCount = 20;
-  const finGeo = new THREE.BoxGeometry(length * 0.9, 0.032, 0.085);
+  const finCount = detailed ? 40 : 20;
+  const finGeo = detailed
+    ? new THREE.BoxGeometry(length * 0.92, 0.085, 0.018)
+    : new THREE.BoxGeometry(length * 0.9, 0.032, 0.085);
   for (let i = 0; i < finCount; i++) {
     const angle = (i / finCount) * Math.PI * 2;
-    if (!vertical && Math.abs(Math.sin(angle)) > 0.92 && Math.cos(angle) > 0) {
+    if (
+      !vertical &&
+      (detailed ? Math.cos(angle) > 0.92 : Math.abs(Math.sin(angle)) > 0.92 && Math.cos(angle) > 0)
+    ) {
       continue;
     }
     const fin = new THREE.Mesh(finGeo, p.motorBodyMat);
     const r = radius + 0.03;
     fin.position.set(0, Math.cos(angle) * r, Math.sin(angle) * r);
-    fin.rotation.x = -angle;
+    fin.rotation.x = detailed ? angle : -angle;
     motorGroup.add(fin);
   }
 
@@ -247,7 +253,10 @@ function buildFinnedMotor(
 
   const termBox = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.25, 0.42), p.motorBodyMat);
   termBox.position.set(-0.08, radius + 0.12, 0);
-  const termLid = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 0.46), p.steelMat);
+  const termLid = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.05, 0.46),
+    detailed ? p.primaryMat : p.steelMat,
+  );
   termLid.position.set(-0.08, radius + 0.25, 0);
   motorGroup.add(termBox, termLid);
 
@@ -292,17 +301,11 @@ function buildImpellerWheel(
     const pivot = new THREE.Group();
     pivot.rotation.x = angle;
 
-    const innerBlade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.13, radius * 0.42, 0.03),
-      wheelMat,
-    );
+    const innerBlade = new THREE.Mesh(new THREE.BoxGeometry(0.13, radius * 0.42, 0.03), wheelMat);
     innerBlade.position.set(0, radius * 0.44, 0.03);
     innerBlade.rotation.x = 0.38;
 
-    const outerBlade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, radius * 0.42, 0.026),
-      wheelMat,
-    );
+    const outerBlade = new THREE.Mesh(new THREE.BoxGeometry(0.12, radius * 0.42, 0.026), wheelMat);
     outerBlade.position.set(0.01, radius * 0.77, 0.12);
     outerBlade.rotation.x = 0.72;
 
@@ -310,10 +313,7 @@ function buildImpellerWheel(
     rotor.add(pivot);
   }
 
-  const eyeRing = new THREE.Mesh(
-    new THREE.TorusGeometry(radius * 0.46, 0.028, 12, 32),
-    wheelMat,
-  );
+  const eyeRing = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.46, 0.028, 12, 32), wheelMat);
   eyeRing.rotation.y = Math.PI / 2;
   eyeRing.position.x = -0.06;
   rotor.add(eyeRing);
@@ -339,30 +339,30 @@ function applyStandardThermalAndXray(
     p.primaryMat.emissiveIntensity = 0.28;
 
     p.thermalZoneMat.emissive.setHex(live.isAnomaly ? 0xff3300 : 0x10b981);
-    p.thermalZoneMat.emissiveIntensity = live.isAnomaly ? 0.75 + pulse * 0.35 : 0.35;
+    p.thermalZoneMat.emissiveIntensity = live.isAnomaly ? 0.42 + pulse * 0.08 : 0.18;
 
     p.motorBodyMat.emissive.setHex(live.isAnomaly ? 0xf97316 : 0x0284c7);
-    p.motorBodyMat.emissiveIntensity = live.isAnomaly ? 0.45 + pulse * 0.2 : 0.22;
+    p.motorBodyMat.emissiveIntensity = live.isAnomaly ? 0.24 + pulse * 0.06 : 0.13;
 
     p.motorCowlingMat.emissive.setHex(live.isAnomaly ? 0xff2a00 : 0x0ea5e9);
-    p.motorCowlingMat.emissiveIntensity = live.isAnomaly ? 0.85 + pulse * 0.35 : 0.25;
+    p.motorCowlingMat.emissiveIntensity = live.isAnomaly ? 0.47 + pulse * 0.1 : 0.14;
   } else {
     p.primaryMat.color.setHex(p.primaryHex);
     p.primaryMat.emissive.setHex(0x000000);
     p.primaryMat.emissiveIntensity = 0;
 
     p.thermalZoneMat.emissive.setHex(live.isAnomaly ? 0xff4500 : 0x000000);
-    p.thermalZoneMat.emissiveIntensity = live.isAnomaly ? 0.32 + pulse * 0.28 : 0;
+    p.thermalZoneMat.emissiveIntensity = live.isAnomaly ? 0.13 : 0;
 
     p.motorBodyMat.emissive.setHex(live.isAnomaly ? 0xff5500 : 0x000000);
-    p.motorBodyMat.emissiveIntensity = live.isAnomaly ? 0.08 + pulse * 0.08 : 0;
+    p.motorBodyMat.emissiveIntensity = live.isAnomaly ? 0.04 : 0;
 
     p.motorCowlingMat.emissive.setHex(live.isAnomaly ? 0xff4d00 : 0x000000);
-    p.motorCowlingMat.emissiveIntensity = live.isAnomaly ? 0.38 + pulse * 0.3 : 0;
+    p.motorCowlingMat.emissiveIntensity = live.isAnomaly ? 0.15 : 0;
   }
 
   (p.hudThermalRing.material as THREE_TYPES.MeshBasicMaterial).color.setHex(
-    live.isAnomaly ? 0xf59e0b : 0x22c55e,
+    live.isAnomaly ? 0xbd925e : 0x83b399,
   );
 }
 
@@ -387,6 +387,7 @@ function disposeGroup(root: THREE_TYPES.Group): void {
 export function buildAsset3dScene(
   THREE: typeof THREE_TYPES,
   assetId: string,
+  monitoring = false,
 ): BuiltAssetScene {
   switch (assetId) {
     case 'eq-003':
@@ -412,21 +413,41 @@ export function buildAsset3dScene(
     case 'eq-011':
       return buildStainlessMixingReactor(THREE);
     default:
-      return buildStandardCentrifugalPump102(THREE);
+      return buildStandardCentrifugalPump102(THREE, monitoring);
   }
 }
 
 // ============================================================================
 // 1. eq-102: EXACT EXISTING MOTOBOMBA #102 (KSB MegaCPK 100-250)
 // ============================================================================
-function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetScene {
+function buildStandardCentrifugalPump102(
+  THREE: typeof THREE_TYPES,
+  monitoring: boolean,
+): BuiltAssetScene {
   const p = createPalette(THREE, 0x1d4f80, 0x1b3f66, 0xf97316);
   p.motorCowlingMat.color.setHex(0x22466e);
   p.hudThermalRing.position.set(0.35, -0.065, 0);
 
   const root = new THREE.Group();
   root.position.y = 0.06;
-  addBaseSkidAndRings(root, p, 3.85, 1.32);
+  const skid = addBaseSkidAndRings(root, p, 3.85, 1.32);
+  if (monitoring) {
+    p.thermalZoneMat.color.setHex(0x184987);
+    p.motorBodyMat.color.setHex(0x164e93);
+    p.motorCowlingMat.color.setHex(0x14427b);
+    p.skidDarkMat.color.setHex(0x123d71);
+    for (const rail of skid.children) {
+      if (rail instanceof THREE.Mesh && rail.material === p.steelMat) rail.material = p.primaryMat;
+    }
+    for (const z of [-0.62, 0.62]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(3.99, 0.2, 0.12), p.skidDarkMat);
+      beam.position.set(0.02, -0.04, z);
+      skid.add(beam);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(4.02, 0.035, 0.22), p.primaryMat);
+      lip.position.set(0.02, -0.145, z);
+      skid.add(lip);
+    }
+  }
 
   // 1. Volute Casing
   const voluteBaseX = -1.32;
@@ -465,7 +486,7 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
 
   const suctionFlange = new THREE.Mesh(
     new THREE.CylinderGeometry(0.44, 0.44, 0.08, 32),
-    p.primaryMat,
+    monitoring ? p.steelMat : p.primaryMat,
   );
   suctionFlange.rotation.z = Math.PI / 2;
   suctionFlange.position.x = -0.6;
@@ -493,7 +514,7 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
 
   const dischargeFlange = new THREE.Mesh(
     new THREE.CylinderGeometry(0.39, 0.39, 0.08, 32),
-    p.primaryMat,
+    monitoring ? p.steelMat : p.primaryMat,
   );
   dischargeFlange.position.y = 0.31;
   dischargeGroup.add(dischargeFlange);
@@ -509,6 +530,19 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
   dischargeBore.position.y = 0.362;
   dischargeGroup.add(dischargeBore);
   addFlangeBolts(THREE, p.steelMat, dischargeGroup, 8, 0.32, 'y', 0.33);
+  if (monitoring) {
+    const hole = new THREE.CylinderGeometry(0.034, 0.034, 0.012, 16);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const inlet = new THREE.Mesh(hole, p.darkBoreMat);
+      inlet.rotation.z = Math.PI / 2;
+      inlet.position.set(-0.66, 0.36 * Math.cos(a), 0.36 * Math.sin(a));
+      voluteGroup.add(inlet);
+      const outlet = new THREE.Mesh(hole, p.darkBoreMat);
+      outlet.position.set(0.32 * Math.cos(a), 0.371, 0.32 * Math.sin(a));
+      dischargeGroup.add(outlet);
+    }
+  }
 
   // 2. Impeller
   const impellerBaseX = -1.28;
@@ -533,7 +567,10 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
   bearingBarrel.position.x = -0.18;
   sealBearingGroup.add(bearingBarrel);
 
-  const sealCartridge = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.12, 28), p.steelMat);
+  const sealCartridge = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.38, 0.38, 0.12, 28),
+    p.steelMat,
+  );
   sealCartridge.rotation.z = Math.PI / 2;
   sealCartridge.position.x = -0.58;
   sealBearingGroup.add(sealCartridge);
@@ -550,10 +587,7 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
   const shaftSpinner = new THREE.Group();
   sealBearingGroup.add(shaftSpinner);
 
-  const mainShaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.095, 0.095, 1.85, 24),
-    p.steelMat,
-  );
+  const mainShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 1.85, 24), p.steelMat);
   mainShaft.rotation.z = Math.PI / 2;
   mainShaft.position.x = -0.02;
   shaftSpinner.add(mainShaft);
@@ -581,9 +615,26 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
 
   shaftSpinner.add(couplingHubLeft, couplingSpider, couplingHubRight);
 
+  // Stationary coupling guard, removed for the internal views.
+  const guard = new THREE.Group();
+  if (monitoring) {
+    const paint = new THREE.MeshStandardMaterial({
+      color: 0xffb300,
+      metalness: 0.28,
+      roughness: 0.3,
+    });
+    const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.56, 48), paint);
+    cover.rotation.z = Math.PI / 2;
+    const support = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.87, 0.8), paint);
+    support.position.y = -0.435;
+    guard.position.x = 0.11;
+    guard.add(cover, support);
+    root.add(guard);
+  }
+
   // 4. Motor
   const motorBaseX = 1.16;
-  const motorGroup = buildFinnedMotor(p, 0.62, 1.24, false);
+  const motorGroup = buildFinnedMotor(p, 0.62, 1.24, false, monitoring);
   motorGroup.position.set(motorBaseX, 0, 0);
 
   const glandGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.12, 14);
@@ -599,6 +650,7 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
   return {
     root,
     update(dt, now, explodeFactor, mode, live) {
+      guard.visible = mode !== 'xray' && mode !== 'exploded';
       const spin = (live.rpm / 60) * 0.22;
       impellerRotor.rotation.x -= dt * spin;
       shaftSpinner.rotation.x -= dt * spin;
@@ -609,6 +661,11 @@ function buildStandardCentrifugalPump102(THREE: typeof THREE_TYPES): BuiltAssetS
       motorGroup.position.x = motorBaseX + 0.85 * explodeFactor;
 
       applyStandardThermalAndXray(p, dt, now, mode, live);
+      if (monitoring && mode !== 'thermal') {
+        p.thermalZoneMat.emissiveIntensity = 0;
+        p.motorBodyMat.emissiveIntensity = 0;
+        p.motorCowlingMat.emissiveIntensity = 0;
+      }
     },
     dispose: () => disposeGroup(root),
   };
@@ -629,7 +686,10 @@ function buildMultistageHydraulicPump(THREE: typeof THREE_TYPES): BuiltAssetScen
   suctionGroup.position.set(suctionBaseX, 0, 0);
   root.add(suctionGroup);
 
-  const inletBody = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.26, 32), p.secondaryMat);
+  const inletBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.54, 0.54, 0.26, 32),
+    p.secondaryMat,
+  );
   inletBody.rotation.z = Math.PI / 2;
   suctionGroup.add(inletBody);
 
@@ -788,10 +848,7 @@ function buildVerticalCoolingTowerPump(THREE: typeof THREE_TYPES): BuiltAssetSce
   scrollTorus.rotation.x = Math.PI / 2;
   voluteGroup.add(scrollTorus);
 
-  const centerBowl = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.55, 0.52, 0.38, 32),
-    p.primaryMat,
-  );
+  const centerBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.52, 0.38, 32), p.primaryMat);
   voluteGroup.add(centerBowl);
 
   // Opposing Horizontal In-Line Cooling Water Nozzles (-X Suction, +X Discharge)
@@ -864,10 +921,7 @@ function buildVerticalCoolingTowerPump(THREE: typeof THREE_TYPES): BuiltAssetSce
   const vertMotorWrap = new THREE.Group();
   vertMotorWrap.position.set(0, motorBaseY, 0);
   const vertMotor = buildFinnedMotor(p, 0.48, 0.96, true);
-  const rainCanopy = new THREE.Mesh(
-    new THREE.ConeGeometry(0.56, 0.18, 32),
-    p.motorCowlingMat,
-  );
+  const rainCanopy = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.18, 32), p.motorCowlingMat);
   rainCanopy.position.y = 0.72;
   vertMotorWrap.add(vertMotor, rainCanopy);
   root.add(vertMotorWrap);
@@ -1107,10 +1161,7 @@ function buildSteamCogenerationTurbine(THREE: typeof THREE_TYPES): BuiltAssetSce
   // 2. Outer Split Turbine Casing + 5-Stage Bladed Spinning Rotor Discs
   const casingGroup = new THREE.Group();
   casingGroup.position.set(-0.15, 0, 0);
-  const coneShell = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.76, 0.48, 1.55, 36),
-    p.primaryMat,
-  );
+  const coneShell = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.48, 1.55, 36), p.primaryMat);
   coneShell.rotation.z = -Math.PI / 2;
   const splitFlange = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.08, 1.62), p.primaryMat);
   casingGroup.add(coneShell, splitFlange);
@@ -1148,7 +1199,10 @@ function buildSteamCogenerationTurbine(THREE: typeof THREE_TYPES): BuiltAssetSce
   exhGroup.position.set(exhBaseX, 0, 0);
   const diffuser = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.64, 0.56, 32), p.motorBodyMat);
   diffuser.rotation.z = Math.PI / 2;
-  const topStack = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.55, 24), p.motorCowlingMat);
+  const topStack = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.28, 0.55, 24),
+    p.motorCowlingMat,
+  );
   topStack.position.y = 0.58;
   const stackFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.07, 24), p.steelMat);
   stackFlange.position.y = 0.86;
@@ -1469,10 +1523,7 @@ function buildSynchronousGenerator(THREE: typeof THREE_TYPES): BuiltAssetScene {
   statorGroup.position.set(statorBaseX, 0, 0);
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 1.65, 36), p.primaryMat);
   barrel.rotation.z = Math.PI / 2;
-  const rearPmg = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.68, 0.42, 32),
-    p.thermalZoneMat,
-  );
+  const rearPmg = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.68, 0.42, 32), p.thermalZoneMat);
   rearPmg.rotation.z = Math.PI / 2;
   rearPmg.position.x = 1.02;
   const footL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 0.24), p.skidDarkMat);
