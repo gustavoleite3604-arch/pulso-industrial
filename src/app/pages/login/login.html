@@ -92,9 +92,8 @@
                   [minLength]="stage === 'login' ? 1 : 10"
                   maxlength="256"
                   required
-                  [placeholder]="
-                    stage === 'login' ? 'Digite sua senha' : 'Use pelo menos 10 caracteres'
-                  "
+                  [placeholder]="stage === 'login' ? 'Sua senha' : 'Nova senha'"
+                  [attr.aria-describedby]="stage === 'login' ? null : 'password-hint'"
                 />
                 <button
                   type="button"
@@ -105,6 +104,9 @@
                   {{ visible() ? 'Ocultar' : 'Mostrar' }}
                 </button>
               </div>
+              @if (stage !== 'login') {
+                <p id="password-hint">Use pelo menos 10 caracteres.</p>
+              }
               @if (stage === 'login') {
                 <div class="options">
                   <label><input type="checkbox" name="remember" /> Lembrar de mim</label

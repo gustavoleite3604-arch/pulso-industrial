@@ -347,7 +347,7 @@ export class Pump3dViewer {
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, stage.closest(".balanced") ? 1 : 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
 
@@ -424,7 +424,8 @@ export class Pump3dViewer {
         const w = Math.max(200, Math.floor(entryRect.contentRect.width));
         const h = Math.max(160, Math.floor(entryRect.contentRect.height));
         camera.aspect = w / h;
-        if (this.monitoring()) camera.zoom = Math.min(1, camera.aspect / 1.45);
+        // Keep the horizontal field of view when the panel narrows or rotates.
+        camera.zoom = Math.min(1, camera.aspect / (this.monitoring() ? 1.45 : 1.95));
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
       }

@@ -1,3 +1,6 @@
+import { effect } from '@angular/core';
+import { fetchTelemetry } from './telemetry-client';
+import { focusStackedDetail } from './stacked-detail';
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import type { AlertIconKind, AlertItem, AlertSeverity, EquipmentAsset } from './dashboard.models';
 import type { SensorReading } from './telemetry-client';
@@ -98,7 +101,34 @@ export class Alerts {
   readonly fleet = input.required<readonly EquipmentAsset[]>();
   readonly demo = input.required<boolean>();
   readonly unavailable = input.required<boolean>();
-  readonly history = input.required<readonly SensorReading[]>();
+  readonly unitId = input.required<string>();
+  private readonly history = signal<readonly SensorReading[]>([]);
+  protected readonly chartError = signal('');
+  private readonly query = computed(() => {
+    const alert = this.selectedAlert()?.raw;
+    if (this.demo() || !alert?.openedAt) return '';
+    return new URLSearchParams({unitId:this.unitId(),assetId:alert.equipmentId,alertId:alert.id.slice(4)}).toString();
+  });
+  constructor() {
+    effect(cleanup => {
+      const query = this.query();
+      this.history.set([]);
+      this.chartError.set('');
+      if (!query) return;
+      const controller = new AbortController();
+      cleanup(() => controller.abort());
+      this.chartError.set('Buscando leituras da ocorrência…');
+      fetchTelemetry(query, AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])).then(result => {
+        if (!controller.signal.aborted) {
+          this.history.set(result.history);
+          this.chartError.set('');
+        }
+      }).catch(() => {
+        if (!controller.signal.aborted) this.chartError.set('Não foi possível carregar as leituras da ocorrência.');
+      });
+    });
+  }
+  protected readonly eventDate = (ts:number) => new Date(ts).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
 
   readonly acknowledge = output<string>();
   readonly openMonitoring = output<AlertItem>();
@@ -211,7 +241,7 @@ export class Alerts {
         const rankDiff = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
         if (rankDiff !== 0) return rankDiff;
       }
-      return parseMinutes(b.time) - parseMinutes(a.time);
+      return (b.raw.openedAt ?? parseMinutes(b.time)) - (a.raw.openedAt ?? parseMinutes(a.time));
     });
   });
 
@@ -255,7 +285,7 @@ export class Alerts {
       const span = Math.max(1, maxV - minV);
       const toY = (v: number) => Math.max(0, Math.min(100, ((maxV - v) / span) * 100));
       const pts = values.map((v, idx) => ({
-        x: (idx * 100) / (values.length - 1),
+        x: 100 - ((sel.raw.openedAt! - rows[idx].recordedAt) * 100) / 1_800_000,
         y: toY(v),
       }));
       const linePath = buildSmoothPath(pts);
@@ -269,7 +299,7 @@ export class Alerts {
         ticks,
         xLabels,
         linePath,
-        areaPath: `${linePath} L100 100 L0 100 Z`,
+        areaPath: `${linePath} L100 100 L${pts[0].x} 100 Z`,
         limitLabel: `Limite ${formatPt(lim, Number.isInteger(lim) ? 0 : 1)} ${sel.unit}`,
         limitTopPct: toY(lim),
         endX: last.x,
@@ -423,7 +453,8 @@ export class Alerts {
     this.tab.set(next);
   }
 
-  protected selectAlert(id: string): void {
+  protected selectAlert(id: string, panel: HTMLElement): void {
     this.selectedId.set(id);
+    focusStackedDetail(panel);
   }
 }

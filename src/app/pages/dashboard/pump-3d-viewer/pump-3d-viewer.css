@@ -11,6 +11,8 @@
 }
 
 .pump-viewer-root {
+  container-type: inline-size;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -603,25 +605,85 @@
   font-size: 11px;
   font-weight: 700;
   color: var(--text-primary);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .spec-val.alert {
   color: var(--warm-text);
 }
 
-@media (max-width: 680px) {
+@container (max-width: 600px) {
+  .part-specs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .orbit-hint,
   .fs-asset-badge span {
     display: none;
   }
 }
 
-@media (max-width: 560px) {
-  .part-specs-grid {
+@container (max-width: 440px) {
+  .part-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .pin-label,
-  .orbit-hint {
+  .part-tab {
+    min-height: 34px;
+    font-size: 12px;
+    white-space: normal;
+  }
+  .part-detail-head {
+    flex-wrap: wrap;
+  }
+  .pin-label {
     display: none;
+  }
+  .hud-btn {
+    padding-inline: 7px;
+    min-height: 30px;
+  }
+  .pump-viewer-root:not(.compact, .fullscreen) .hud-spacer {
+    flex-basis: 100%;
+    height: 0;
+  }
+  .pump-viewer-root:not(.compact, .fullscreen) .canvas-stage {
+    min-height: 280px;
+  }
+}
+@media (max-width: 680px), (max-height: 540px) {
+  .pump-viewer-root.fullscreen .canvas-stage {
+    min-height: 0;
+  }
+  .pump-viewer-root.fullscreen .part-specs-box {
+    position: static;
+    transform: none;
+    width: 100%;
+    max-height: 38dvh;
+    overflow-y: auto;
+  }
+  .pump-viewer-root.fullscreen .hud-toolbar {
+    inset: 6px 6px auto;
+    gap: 4px;
+  }
+  .pump-viewer-root.fullscreen .hud-btn {
+    padding: 6px;
+  }
+  .fullscreen :is(.fs-asset-badge, .orbit-hint, .hud-spacer) {
+    display: none;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .pump-viewer-root.fullscreen {
+    flex-direction: row;
+  }
+  .pump-viewer-root.fullscreen .part-specs-box {
+    width: min(40%, 340px);
+    max-height: 100%;
+  }
+  .fullscreen .part-tabs,
+  .fullscreen .part-specs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fullscreen .part-detail-head {
+    flex-wrap: wrap;
   }
 }

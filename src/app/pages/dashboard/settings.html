@@ -1,0 +1,751 @@
+<header class="settings-header">
+  <h1>Configurações</h1>
+</header>
+
+<div class="settings-workspace">
+  <!-- LEFT SIDEBAR: SEARCH + CATEGORY NAVIGATION -->
+  <aside class="settings-nav-panel panel" aria-label="Categorias de configurações">
+    <div class="nav-search-wrap">
+      <label class="nav-search-box">
+        <svg aria-hidden="true"><use href="/icons.svg#search" /></svg>
+        <input
+          type="search"
+          aria-label="Buscar configuração"
+          placeholder="Buscar configuração..."
+          [value]="searchQuery()"
+          (input)="onSearchInput($any($event.target).value)"
+        />
+      </label>
+    </div>
+
+    <nav class="settings-menu" aria-label="Seções de configuração">
+      @for (item of filteredSections(); track item.id) {
+        <button
+          type="button"
+          class="settings-nav-item"
+          [class.active]="activeSection() === item.id"
+          [attr.aria-current]="activeSection() === item.id ? 'true' : null"
+          (click)="selectSection(item.id, details)"
+        >
+          <svg class="nav-item-icon" aria-hidden="true">
+            <use [attr.href]="'/icons.svg#' + item.icon" />
+          </svg>
+          <span class="nav-item-label">{{ item.label }}</span>
+          <svg class="nav-item-chevron" aria-hidden="true">
+            <use href="/icons.svg#chevron-right" />
+          </svg>
+        </button>
+      } @empty {
+        <p class="empty-nav" role="status">Nenhuma configuração encontrada.</p>
+      }
+    </nav>
+  </aside>
+
+  <!-- RIGHT DETAIL CARD -->
+  <section #details tabindex="-1" class="settings-detail-panel panel" aria-live="polite">
+    @switch (activeSection()) {
+      @case ('geral') {
+        <header class="detail-head">
+          <h2>Configurações gerais</h2>
+          <p class="section-subtitle">Defina as preferências da unidade monitorada.</p>
+        </header>
+
+        <div class="fields-grid-2">
+          <label class="field">
+            <span class="field-label">Unidade padrão</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Unidade padrão"
+                [value]="draft().defaultUnitId"
+                (change)="updateField('defaultUnitId', $any($event.target).value)"
+              >
+                @for (plant of plants(); track plant.id) {
+                  <option [value]="plant.id">{{ plant.cityState }}</option>
+                }
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Fuso horário</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Fuso horário"
+                [value]="draft().timezone"
+                (change)="updateField('timezone', $any($event.target).value)"
+              >
+                @for (tz of timezones; track tz.value) {
+                  <option [value]="tz.value">{{ tz.label }}</option>
+                }
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Idioma de data e hora</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Idioma"
+                [value]="draft().language"
+                (change)="updateField('language', $any($event.target).value)"
+              >
+                @for (lang of languages; track lang.value) {
+                  <option [value]="lang.value">{{ lang.label }}</option>
+                }
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Formato de data</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Formato de data"
+                [value]="draft().dateFormat"
+                (change)="updateField('dateFormat', $any($event.target).value)"
+              >
+                @for (fmt of dateFormats; track fmt) {
+                  <option [value]="fmt">{{ fmt }}</option>
+                }
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+        </div>
+
+        <hr class="section-divider" />
+
+        <div class="measurement-block">
+          <h3>Unidades de medida do monitoramento</h3>
+
+          <div class="fields-grid-3">
+            <label class="field">
+              <span class="field-label">Temperatura</span>
+              <span class="select-wrap">
+                <select
+                  aria-label="Unidade de temperatura"
+                  [value]="draft().tempUnit"
+                  (change)="updateField('tempUnit', $any($event.target).value)"
+                >
+                  @for (u of tempUnits; track u) {
+                    <option [value]="u">{{ u }}</option>
+                  }
+                </select>
+                <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+              </span>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Vibração</span>
+              <span class="select-wrap">
+                <select
+                  aria-label="Unidade de vibração"
+                  [value]="draft().vibUnit"
+                  (change)="updateField('vibUnit', $any($event.target).value)"
+                >
+                  @for (u of vibUnits; track u) {
+                    <option [value]="u">{{ u }}</option>
+                  }
+                </select>
+                <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+              </span>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Pressão</span>
+              <span class="select-wrap">
+                <select
+                  aria-label="Unidade de pressão"
+                  [value]="draft().pressureUnit"
+                  (change)="updateField('pressureUnit', $any($event.target).value)"
+                >
+                  @for (u of pressureUnits; track u) {
+                    <option [value]="u">{{ u }}</option>
+                  }
+                </select>
+                <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <hr class="section-divider" />
+
+        <div class="auto-refresh-row">
+          <div class="refresh-info">
+            <svg class="refresh-icon" aria-hidden="true">
+              <use href="/icons.svg#reconnect" />
+            </svg>
+            <div class="refresh-copy">
+              <strong>Atualizar painel automaticamente</strong>
+              <span>Exibir novas leituras a cada {{ draft().sampleIntervalSec }} s.</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            class="toggle-switch"
+            aria-label="Atualizar painel automaticamente"
+            [class.on]="draft().autoRefresh"
+            [attr.aria-checked]="draft().autoRefresh"
+            (click)="toggleBooleanField('autoRefresh')"
+          >
+            <span class="toggle-thumb"></span>
+          </button>
+        </div>
+      }
+
+      @case ('plantas') {
+        <header class="detail-head">
+          <h2>Plantas e setores</h2>
+          <p class="section-subtitle">
+            Gerencie as unidades industriais e os setores produtivos monitorados.
+          </p>
+        </header>
+
+        <div class="fields-grid-2">
+          <label class="field">
+            <span class="field-label">Setor operacional prioritário</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Setor operacional prioritário"
+                [value]="draft().defaultSector"
+                (change)="updateField('defaultSector', $any($event.target).value)"
+              >
+                @for (sec of sectors; track sec) {
+                  <option [value]="sec">{{ sec }}</option>
+                }
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Regime de operação</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Regime de operação"
+                [value]="draft().shiftRegime"
+                (change)="updateField('shiftRegime', $any($event.target).value)"
+              >
+                @for (regime of shiftRegimes; track regime) {
+                  <option [value]="regime">{{ regime }}</option>
+                }
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+        </div>
+
+        <hr class="section-divider" />
+
+        <h3>Unidades cadastradas</h3>
+        <div class="plant-cards">
+          @for (plant of plants(); track plant.id) {
+            <div class="sub-card" [class.highlighted]="draft().defaultUnitId === plant.id">
+              <div class="sub-card-main">
+                <svg aria-hidden="true"><use href="/icons.svg#factory" /></svg>
+                <div>
+                  <strong>{{ plant.cityState }}</strong>
+                  <span>12 ativos monitorados · 5 setores ativos</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="pill-action"
+                [class.selected]="draft().defaultUnitId === plant.id"
+                (click)="updateField('defaultUnitId', plant.id)"
+              >
+                {{ draft().defaultUnitId === plant.id ? 'Unidade padrão' : 'Definir padrão' }}
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      @case ('usuarios') {
+        <p class="section-subtitle">Perfis de referência locais. O gerenciamento de convites depende do serviço de identidade.</p>
+        <header class="detail-head">
+          <h2>Usuários e permissões</h2>
+          <p class="section-subtitle">
+            Controle perfis de acesso técnico, supervisores e operadores da unidade.
+          </p>
+        </header>
+
+        <div class="fields-grid-2">
+          <label class="field">
+            <span class="field-label">Perfil padrão para novos convites</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Perfil padrão para novos convites"
+                [value]="draft().defaultRole"
+                (change)="updateField('defaultRole', $any($event.target).value)"
+              >
+                <option value="Operador de sala">Operador de sala</option>
+                <option value="Editor técnico">Editor técnico</option>
+                <option value="Administrador">Administrador</option>
+                <option value="Somente leitura">Somente leitura</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+        </div>
+
+        <hr class="section-divider" />
+
+        <div class="auto-refresh-row">
+          <div class="refresh-info">
+            <svg class="refresh-icon" aria-hidden="true">
+              <use href="/icons.svg#shield-check" />
+            </svg>
+            <div class="refresh-copy">
+              <strong>Exigir confirmação em alertas críticos</strong>
+              <span>Solicitar justificativa técnica ao encerrar anomalias críticas.</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            class="toggle-switch"
+            aria-label="Exigir confirmação em alertas críticos"
+            [class.on]="draft().requireCriticalApproval"
+            [attr.aria-checked]="draft().requireCriticalApproval"
+            (click)="toggleBooleanField('requireCriticalApproval')"
+          >
+            <span class="toggle-thumb"></span>
+          </button>
+        </div>
+
+        <hr class="section-divider" />
+
+        <h3>Equipe com acesso ativo</h3>
+        <div class="plant-cards">
+          @for (member of (demo() ? teamMembers : []); track member.name) {
+            <div class="sub-card">
+              <div class="sub-card-main">
+                <span class="avatar-badge">{{ member.initials }}</span>
+                <div>
+                  <strong>{{ member.name }}</strong>
+                  <span>{{ member.role }}</span>
+                </div>
+              </div>
+              <span class="role-badge">{{ member.permission }}</span>
+            </div>
+          }
+        </div>
+      }
+
+      @case ('monitoramento') {
+        <header class="detail-head">
+          <h2>Configurações de monitoramento</h2>
+          <p class="section-subtitle">
+            Ajuste a taxa de amostragem em tempo real e os limiares críticos dos gráficos.
+          </p>
+        </header>
+
+        <div class="fields-grid-2">
+          <label class="field">
+            <span class="field-label">Taxa de atualização da telemetria</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Taxa de atualização da telemetria"
+                [value]="draft().sampleIntervalSec"
+                (change)="updateField('sampleIntervalSec', +$any($event.target).value === 1 ? 1 : +$any($event.target).value === 4 ? 4 : 2)"
+              >
+                <option [value]="1">1 segundo (Alta frequência)</option>
+                <option [value]="2">2 segundos (Padrão)</option>
+                <option [value]="4">4 segundos (Suave)</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Janela padrão dos gráficos</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Janela padrão dos gráficos"
+                [value]="draft().defaultChartWindow"
+                (change)="updateField('defaultChartWindow', $any($event.target).value)"
+              >
+                <option value="1h">Última hora</option>
+                <option value="12h">Últimas 12 horas</option>
+                <option value="24h">Últimas 24 horas</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+        </div>
+
+        <hr class="section-divider" />
+
+        <h3>Limiares críticos de referência</h3>
+        @if (demo()) {
+          <div class="fields-grid-2">
+            <label class="field">
+              <span class="field-label"
+                >Temperatura crítica: <strong>{{ draft().tempCriticalLimit }} °C</strong></span
+              >
+              <input
+                type="range"
+                class="range-slider"
+                min="80"
+                max="95"
+                step="0.5"
+                [value]="draft().tempCriticalLimit"
+                (input)="updateField('tempCriticalLimit', +$any($event.target).value)"
+              />
+            </label>
+
+            <label class="field">
+              <span class="field-label"
+                >Vibração crítica: <strong>{{ draft().vibCriticalLimit }} mm/s</strong></span
+              >
+              <input
+                type="range"
+                class="range-slider"
+                min="4.5"
+                max="7.0"
+                step="0.1"
+                [value]="draft().vibCriticalLimit"
+                (input)="updateField('vibCriticalLimit', +$any($event.target).value)"
+              />
+            </label>
+          </div>
+        } @else {
+          <p class="section-subtitle">
+            No modo integrado à API, os limites operacionais são lidos diretamente do cadastro de
+            cada ativo.
+          </p>
+        }
+      }
+
+      @case ('alertas') {
+        <p class="section-subtitle">As notificações do painel são locais. As preferências de e-mail ficam salvas para integração com um serviço de envio.</p>
+        <header class="detail-head">
+          <h2>Alertas e notificações</h2>
+          <p class="section-subtitle">
+            Defina canais de disparo, e-mail da equipe de manutenção e tempo de escalonamento.
+          </p>
+        </header>
+
+        <div class="fields-grid-2">
+          <label class="field">
+            <span class="field-label">E-mail da equipe responsável</span>
+            <input
+              type="email"
+              class="text-input"
+              aria-label="E-mail da equipe responsável"
+              [value]="draft().alertRecipientEmail"
+              (input)="updateField('alertRecipientEmail', $any($event.target).value)"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Escalonamento automático</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Escalonamento automático"
+                [value]="draft().escalationMinutes"
+                (change)="updateField('escalationMinutes', $any($event.target).value)"
+              >
+                <option value="15">Após 15 minutos sem resposta</option>
+                <option value="30">Após 30 minutos sem resposta</option>
+                <option value="60">Após 60 minutos sem resposta</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+        </div>
+
+        <hr class="section-divider" />
+
+        <div class="toggle-stack">
+          <div class="auto-refresh-row">
+            <div class="refresh-info">
+              <svg class="refresh-icon" aria-hidden="true"><use href="/icons.svg#bell" /></svg>
+              <div class="refresh-copy">
+                <strong>Notificações imediatas no painel</strong>
+                <span>Exibir selos e alertas visuais no topo da operação.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="toggle-switch"
+              [class.on]="draft().notifyInApp"
+              [attr.aria-checked]="draft().notifyInApp"
+              (click)="toggleBooleanField('notifyInApp')"
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <div class="auto-refresh-row">
+            <div class="refresh-info">
+              <svg class="refresh-icon" aria-hidden="true">
+                <use href="/icons.svg#alert-triangle" />
+              </svg>
+              <div class="refresh-copy">
+                <strong>Disparo de e-mail para alertas críticos</strong>
+                <span>Notificar supervisão quando temperatura ou vibração excederem o limite.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="toggle-switch"
+              [class.on]="draft().notifyEmailCritical"
+              [attr.aria-checked]="draft().notifyEmailCritical"
+              (click)="toggleBooleanField('notifyEmailCritical')"
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <div class="auto-refresh-row">
+            <div class="refresh-info">
+              <svg class="refresh-icon" aria-hidden="true"><use href="/icons.svg#calendar" /></svg>
+              <div class="refresh-copy">
+                <strong>Resumo diário de integridade (07:00)</strong>
+                <span>Enviar boletim consolidado na troca do primeiro turno.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="toggle-switch"
+              [class.on]="draft().notifyDailyDigest"
+              [attr.aria-checked]="draft().notifyDailyDigest"
+              (click)="toggleBooleanField('notifyDailyDigest')"
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+        </div>
+      }
+
+      @case ('aparencia') {
+        <header class="detail-head">
+          <h2>Aparência</h2>
+          <p class="section-subtitle">
+            Personalize densidade de informações, qualidade da inspeção 3D e contraste de curvas.
+          </p>
+        </header>
+
+        <div class="fields-grid-2">
+          <label class="field">
+            <span class="field-label">Densidade da interface</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Densidade da interface"
+                [value]="draft().uiDensity"
+                (change)="updateField('uiDensity', $any($event.target).value)"
+              >
+                <option value="confortavel">Confortável (Padrão)</option>
+                <option value="compacta">Compacta (Sala de controle)</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Qualidade dos modelos 3D</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Qualidade dos modelos 3D"
+                [value]="draft().viewer3dQuality"
+                (change)="updateField('viewer3dQuality', $any($event.target).value)"
+              >
+                <option value="alta">Alta fidelidade (Iluminação completa)</option>
+                <option value="equilibrada">Desempenho equilibrado</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+        </div>
+
+        <hr class="section-divider" />
+
+        <div class="toggle-stack">
+          <div class="auto-refresh-row">
+            <div class="refresh-info">
+              <svg class="refresh-icon" aria-hidden="true"><use href="/icons.svg#grid" /></svg>
+              <div class="refresh-copy">
+                <strong>Exibir linhas de grade nos gráficos</strong>
+                <span>Facilitar leitura visual das escalas de temperatura e vibração.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="toggle-switch"
+              [class.on]="draft().showChartGrid"
+              [attr.aria-checked]="draft().showChartGrid"
+              (click)="toggleBooleanField('showChartGrid')"
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <div class="auto-refresh-row">
+            <div class="refresh-info">
+              <svg class="refresh-icon" aria-hidden="true"><use href="/icons.svg#eye" /></svg>
+              <div class="refresh-copy">
+                <strong>Realce de alto contraste para anomalias</strong>
+                <span>Destacar cartões e indicadores críticos com bordas reforçadas.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="toggle-switch"
+              [class.on]="draft().highContrastAnomalies"
+              [attr.aria-checked]="draft().highContrastAnomalies"
+              (click)="toggleBooleanField('highContrastAnomalies')"
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+        </div>
+      }
+
+      @case ('seguranca') {
+        <header class="detail-head">
+          <h2>Segurança</h2>
+          <p class="section-subtitle">
+            Configure expiração de sessão, autenticação reforçada e governança de dados.
+          </p>
+        </header>
+
+        <div class="fields-grid-2">
+          <label class="field">
+            <span class="field-label">Inatividade para sair neste navegador</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Expiração automática de sessão"
+                [value]="draft().sessionTimeout"
+                (change)="updateField('sessionTimeout', $any($event.target).value)"
+              >
+                <option value="8h">8 horas (Turno completo)</option>
+                <option value="4h">4 horas</option>
+                <option value="60m">60 minutos</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Retenção do registro de configurações</span>
+            <span class="select-wrap">
+              <select
+                aria-label="Retenção de logs de auditoria"
+                [value]="draft().auditRetentionDays"
+                (change)="updateField('auditRetentionDays', $any($event.target).value)"
+              >
+                <option value="365">365 dias</option>
+                <option value="180">180 dias</option>
+                <option value="90">90 dias</option>
+              </select>
+              <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
+            </span>
+          </label>
+        </div>
+
+        <hr class="section-divider" />
+
+        <div class="toggle-stack">
+          <div class="auto-refresh-row">
+            <div class="refresh-info">
+              <svg class="refresh-icon" aria-hidden="true">
+                <use href="/icons.svg#shield-check" />
+              </svg>
+              <div class="refresh-copy">
+                <strong>Autenticação em duas etapas (2FA)</strong>
+                <span>Indisponível até configurar um provedor de dois fatores.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="toggle-switch"
+              [class.on]="draft().requireTwoFactor"
+              [attr.aria-checked]="draft().requireTwoFactor"
+              disabled aria-label="Segundo fator indisponível"
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <div class="auto-refresh-row">
+            <div class="refresh-info">
+              <svg class="refresh-icon" aria-hidden="true"><use href="/icons.svg#doc" /></svg>
+              <div class="refresh-copy">
+                <strong>Restringir exportação para visitantes</strong>
+                <span>Exigir login para exportar pela interface neste navegador.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="toggle-switch"
+              [class.on]="draft().restrictGuestExports"
+              [attr.aria-checked]="draft().restrictGuestExports"
+              (click)="toggleBooleanField('restrictGuestExports')"
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+        </div>
+      }
+
+      @case ('atividades') {
+        <header class="detail-head">
+          <h2>Registro de atividades</h2>
+          <p class="section-subtitle">
+            Histórico recente de alterações operacionais e administrativas realizadas na planta.
+          </p>
+        </header>
+
+        <div class="activity-list">
+          @for (entry of activityLog(); track entry.id) {
+            <article class="activity-row">
+              <div class="activity-icon">
+                <svg aria-hidden="true"><use href="/icons.svg#events" /></svg>
+              </div>
+              <div class="activity-copy">
+                <strong>{{ entry.action }}</strong>
+                <span>{{ entry.detail }}</span>
+              </div>
+              <div class="activity-meta">
+                <strong>{{ entry.timestamp }}</strong>
+                <span>{{ entry.actor }}</span>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    }
+
+    <hr class="section-divider footer-divider" />
+
+    <footer class="settings-footer">
+      @if (statusMessage()) {
+        <span class="save-feedback" role="status">{{ statusMessage() }}</span>
+      }
+
+      <div class="footer-buttons">
+        <button type="button" class="cancel-btn" (click)="cancelChanges()">Cancelar</button>
+        <button type="button" class="save-btn" (click)="saveChanges()">
+          <svg aria-hidden="true"><use href="/icons.svg#check" /></svg>
+          <span>Salvar alterações</span>
+        </button>
+      </div>
+    </footer>
+  </section>
+</div>

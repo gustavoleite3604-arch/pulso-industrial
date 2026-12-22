@@ -1,3 +1,5 @@
+import { localCollection } from './workspace-data';
+import { focusStackedDetail } from './stacked-detail';
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import type { EquipmentAsset } from './dashboard.models';
 
@@ -20,12 +22,14 @@ export interface WorkOrderItem {
   readonly priority: WorkOrderPriority;
   readonly status: WorkOrderStatus;
   readonly deadline: string;
+  readonly date?: string;
   readonly responsible: string;
   readonly alertBanner?: string;
   readonly checklist: readonly ChecklistStep[];
 }
 
 export interface ScheduledVisitInput {
+  readonly id?: string;
   readonly assetId: string;
   readonly date: string;
   readonly task: string;
@@ -225,11 +229,12 @@ export class Maintenance {
   readonly demo = input.required<boolean>();
 
   readonly openAlerts = output<void>();
-  readonly visitCreated = output<ScheduledVisitInput>();
+  readonly visitChanged = output<ScheduledVisitInput>();
 
-  private orderSeq = 249;
-  private readonly baseOrders = signal<readonly WorkOrderItem[]>(INITIAL_DEMO_ORDERS);
-  private readonly extraCompletedCount = signal<number>(0);
+  readonly scopeKey = input.required<string>();
+  protected readonly orders = localCollection<WorkOrderItem>(
+    () => 'pulso-industrial.orders.v1.' + this.scopeKey(), INITIAL_DEMO_ORDERS,
+  );
 
   protected readonly statusFilter = signal<WorkOrderStatus | 'all'>('all');
   protected readonly priorityFilter = signal<WorkOrderPriority | 'all'>('all');
@@ -253,15 +258,14 @@ export class Maintenance {
 
   // Merge base work orders with any visits scheduled from other dashboard screens
   protected readonly allOrders = computed<readonly WorkOrderItem[]>(() => {
-    const base = this.demo()
-      ? this.baseOrders()
-      : this.baseOrders().filter((o) => o.id.startsWith('wo-custom-'));
+    const base = this.orders.items().filter(o => this.demo() || !INITIAL_DEMO_ORDERS.some(d => d.id === o.id));
     const fleetById = new Map(this.fleet().map((a) => [a.id, a]));
-    const visitOrders: WorkOrderItem[] = this.visits().map((v, idx) => {
+    const visitOrders: WorkOrderItem[] = this.visits().filter(v => !base.some(o => o.id === v.id)).map((v, idx) => {
       const asset = fleetById.get(v.assetId);
       return {
-        id: `visit-${v.assetId}-${v.date}-${idx}`,
-        code: `OS-0${250 + idx}`,
+        id: v.id ?? `visit-${v.assetId}-${v.date}-${idx}`,
+        date: v.date,
+        code: 'OS-V' + (v.id?.slice(-6).toUpperCase() ?? idx),
         title: v.task,
         equipmentId: v.assetId,
         equipment: asset?.code ?? v.assetId.toUpperCase(),
@@ -287,7 +291,6 @@ export class Maintenance {
     const scheduled = list.filter((o) => o.status === 'scheduled').length;
     const completed =
       (this.demo() ? 18 : 0) +
-      this.extraCompletedCount() +
       list.filter((o) => o.status === 'completed').length;
     return { pending, inProgress, scheduled, completed };
   });
@@ -385,39 +388,41 @@ export class Maintenance {
     this.page.set(clamped);
   }
 
-  protected selectOrder(order: WorkOrderItem): void {
+  protected selectOrder(order: WorkOrderItem, panel: HTMLElement): void {
+    this.reveal(order);
+    focusStackedDetail(panel);
+  }
+
+  private persist(order: WorkOrderItem): void {
+    const all = this.allOrders();
+    this.orders.save(all.some(o => o.id === order.id)
+      ? all.map(o => o.id === order.id ? order : o)
+      : [order, ...all]);
+  }
+
+  private reveal(order: WorkOrderItem): void {
+    if (!this.filteredOrders().some(o => o.id === order.id)) {
+      this.statusFilter.set(order.status === 'completed' ? 'completed' : 'all');
+      this.searchFilter.set('');
+      this.priorityFilter.set('all');
+    }
+    const index = this.filteredOrders().findIndex(o => o.id === order.id);
+    this.page.set(Math.max(1, Math.floor(index / PAGE_SIZE) + 1));
     this.selectedId.set(order.id);
   }
 
   protected toggleChecklistStep(orderId: string, stepId: string): void {
-    this.baseOrders.update((orders) =>
-      orders.map((o) =>
-        o.id !== orderId
-          ? o
-          : {
-              ...o,
-              checklist: o.checklist.map((s) => (s.id === stepId ? { ...s, done: !s.done } : s)),
-            },
-      ),
-    );
+    const order = this.allOrders().find(o => o.id === orderId);
+    if (order) this.persist({ ...order, checklist: order.checklist.map(step =>
+      step.id === stepId ? { ...step, done: !step.done } : step) });
   }
 
   protected advanceOrderStatus(order: WorkOrderItem): void {
-    const nextStatus: WorkOrderStatus =
-      order.status === 'pending' || order.status === 'scheduled' ? 'in_progress' : 'completed';
-
-    if (order.id.startsWith('visit-')) {
-      if (nextStatus === 'completed') {
-        this.extraCompletedCount.update((c) => c + 1);
-      }
-      // Promote scheduled visit into an editable in-progress order
-      this.baseOrders.update((list) => [{ ...order, id: `wo-custom-${Date.now()}`, status: nextStatus }, ...list]);
-      return;
-    }
-
-    this.baseOrders.update((orders) =>
-      orders.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o)),
-    );
+    if (order.status === 'completed') return;
+    const next: WorkOrderItem = { ...order, status: order.status === 'in_progress' ? 'completed' : 'in_progress' };
+    this.persist(next);
+    if (order.date) this.visitChanged.emit({id: order.id, assetId: order.equipmentId, date: '', task: order.title});
+    this.reveal(next);
   }
 
   protected openNewOrderDialog(form: HTMLFormElement, dialog: HTMLDialogElement): void {
@@ -452,29 +457,9 @@ export class Maintenance {
       : deadlineRaw || 'Hoje, 16:00';
 
     const existing = this.editingOrder();
-    if (existing) {
-      this.baseOrders.update((orders) =>
-        orders.map((o) =>
-          o.id === existing.id
-            ? {
-                ...o,
-                title,
-                equipmentId: asset.id,
-                equipment: asset.code,
-                sector: asset.sector,
-                priority,
-                responsible,
-                deadline: deadlineLabel,
-              }
-            : o,
-        ),
-      );
-      this.editingOrder.set(null);
-      dialog.close();
-      return;
-    }
-
-    const code = `OS-0${this.orderSeq++}`;
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(deadlineRaw) ? deadlineRaw : undefined;
+    const seq = Math.max(248, ...this.allOrders().map(o => Number(o.code.slice(3)) || 0)) + 1;
+    const code = 'OS-' + String(seq).padStart(4, '0');
     const newOrder: WorkOrderItem = {
       id: `wo-custom-${Date.now()}`,
       code,
@@ -483,8 +468,8 @@ export class Maintenance {
       equipment: asset.code,
       sector: asset.sector,
       priority,
-      status: 'pending',
-      deadline: deadlineLabel,
+      status: date ? 'scheduled' : 'pending',
+      date, deadline: deadlineLabel,
       responsible: responsible || 'Equipe mecânica',
       checklist: [
         { id: 'c1', label: 'Inspecionar condições operacionais do ativo', done: false },
@@ -493,13 +478,15 @@ export class Maintenance {
       ],
     };
 
-    this.baseOrders.update((list) => [newOrder, ...list]);
-    this.selectedId.set(newOrder.id);
-    this.page.set(1);
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(deadlineRaw)) {
-      this.visitCreated.emit({ assetId: asset.id, date: deadlineRaw, task: title });
-    }
+    const order = existing ? { ...existing, title, equipmentId: asset.id,
+      equipment: asset.code, sector: asset.sector, priority, responsible,
+      date, deadline: deadlineLabel } : newOrder;
+    this.persist(order);
+    this.reveal(order);
+    if (date || existing?.date) this.visitChanged.emit({
+      id: order.id, assetId: asset.id, date: order.status === 'completed' ? '' : date ?? '', task: title,
+    });
+    this.editingOrder.set(null);
     dialog.close();
   }
 }

@@ -1,3 +1,4 @@
+import type { SystemPreferences } from './preferences';
 import { Component, computed, input, linkedSignal, model, output, signal } from '@angular/core';
 import type { EquipmentAsset, TimeRangeKey } from './dashboard.models';
 import type { SensorReading } from './telemetry-client';
@@ -36,9 +37,16 @@ function chartView(
   temperature: boolean,
   limit: number,
   current: number,
+  preferences: SystemPreferences,
 ) {
   const key = temperature ? 'temperatureC' : 'vibrationMms';
-  const unit = temperature ? '°C' : 'mm/s';
+  const fahrenheit = preferences.tempUnit.startsWith('Fahrenheit');
+  const kelvin = preferences.tempUnit.startsWith('Kelvin');
+  const inches = preferences.vibUnit === 'in/s';
+  const unit = temperature ? (fahrenheit ? '°F' : kelvin ? 'K' : '°C') : preferences.vibUnit;
+  const format = (value:number, digits = 1) => temperature
+    ? number(fahrenheit ? value * 1.8 + 32 : kelvin ? value + 273.15 : value, kelvin ? 2 : digits)
+    : number(inches ? value / 25.4 : value, inches ? 3 : digits);
   const values = rows.map((r) => r[key]);
   const low = Math.min(limit, ...values);
   const high = Math.max(limit, ...values);
@@ -47,13 +55,13 @@ function chartView(
   const min = Math.max(temperature ? -Infinity : 0, Math.round((low + high) / 2 / step - 4) * step);
   const y = (value: number) => 100 - ((value - min) * 100) / (8 * step);
   const ticks = Array.from({ length: 9 }, (_, i) =>
-    number(min + (8 - i) * step, temperature ? 0 : 1),
+    format(min + (8 - i) * step, temperature ? 0 : 1),
   );
   const points = rows.map((r) => ({
     x: Math.min(100, Math.max(0, ((r.recordedAt - start) * 100) / span)),
     y: y(r[key]),
     time: timeFormat.format(r.recordedAt),
-    value: number(r[key]) + ' ' + unit,
+    value: format(r[key]) + ' ' + unit,
   }));
   let line = '';
   points.forEach((p, i) => {
@@ -71,8 +79,8 @@ function chartView(
     label: temperature ? 'Temperatura' : 'Vibração RMS',
     unit,
     icon: temperature ? 'thermometer' : 'pulse',
-    value: number(current),
-    limit: number(limit, Number.isInteger(limit) ? 0 : 1),
+    value: format(current),
+    limit: format(limit, !fahrenheit && Number.isInteger(limit) ? 0 : 1),
     limitY: y(limit),
     ticks,
     points,
@@ -89,6 +97,7 @@ function chartView(
   styleUrl: './monitoring.css',
 })
 export class Monitoring {
+  readonly preferences = input.required<SystemPreferences>();
   readonly asset = input.required<EquipmentAsset>();
   readonly fleet = input.required<readonly EquipmentAsset[]>();
   readonly unitId = input.required<string>();
@@ -200,12 +209,14 @@ export class Monitoring {
       label,
       value: this.demo() ? value + ' ' + unit : '—',
     });
+    const pressure = this.preferences().pressureUnit;
+    const factor = {bar:1,psi:14.5038,kPa:100,MPa:0.1}[pressure];
     const rotation = metric('rotation', 'Rotação', t.rpm.toLocaleString('pt-BR'), 'rpm');
     return this.pump()
       ? [
           rotation,
           metric('flow', 'Vazão', number(t.flowRateM3h), 'm³/h'),
-          metric('gauge', 'Pressão', number(t.headPressureBar), 'bar'),
+          metric('gauge', 'Pressão', number(t.headPressureBar * factor, pressure === 'MPa' ? 2 : 1), pressure),
         ]
       : [
           rotation,
@@ -258,7 +269,7 @@ export class Monitoring {
       this.span(),
       true,
       this.tempLimit(),
-      this.asset().temperature,
+      this.asset().temperature, this.preferences(),
     ),
     chartView(
       this.rows(),
@@ -266,7 +277,7 @@ export class Monitoring {
       this.span(),
       false,
       this.vibLimit(),
-      this.asset().vibration,
+      this.asset().vibration, this.preferences(),
     ),
   ]);
   protected readonly hover = signal<{ key: string; x: number } | null>(null);

@@ -794,3 +794,16 @@ svg {
     display: none;
   }
 }
+
+@media (max-width: 470px) {
+  .list-head {
+    flex-wrap: wrap;
+  }
+  .filter-controls .control {
+    flex-basis: 100%;
+  }
+  .detail-title, .detail-asset, .detail-actions button {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

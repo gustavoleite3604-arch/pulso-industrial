@@ -1,6 +1,6 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { model, Component, computed, input, output, signal } from '@angular/core';
 import type { AlertItem, EquipmentAsset } from './dashboard.models';
-import type { SensorReading } from './telemetry-client';
+import type { AnalysisSummary, SensorReading } from './telemetry-client';
 
 export type AnalyticsPeriodKey = '7d' | '30d' | '24h';
 
@@ -114,6 +114,7 @@ function hashSeed(id: string): number {
   styleUrl: './analytics.css',
 })
 export class Analytics {
+  readonly canExport = input(true);
   readonly asset = input.required<EquipmentAsset>();
   readonly fleet = input.required<readonly EquipmentAsset[]>();
   readonly alerts = input.required<readonly AlertItem[]>();
@@ -127,7 +128,8 @@ export class Analytics {
   readonly choose = output<Event>();
   readonly openMonitoring = output<void>();
 
-  protected readonly period = signal<AnalyticsPeriodKey>('7d');
+  readonly period = model<AnalyticsPeriodKey>('7d');
+  readonly summary = input<AnalysisSummary>();
   protected readonly hover = signal<{ key: 'temp' | 'vib'; x: number } | null>(null);
 
   protected readonly periods: readonly { value: AnalyticsPeriodKey; label: string }[] = [
@@ -154,7 +156,7 @@ export class Analytics {
       const start = end - 24 * hourMs;
       return Array.from({ length: 7 }, (_, i) => shortTimeFmt.format(start + (i * 24 * hourMs) / 6));
     }
-    const spanDays = p === '30d' ? 30 : 6;
+    const spanDays = p === '30d' ? 30 : 7;
     return Array.from({ length: 7 }, (_, i) => {
       const offsetDays = spanDays - (i * spanDays) / 6;
       return formatDayMonth(end - offsetDays * dayMs);
@@ -190,7 +192,7 @@ export class Analytics {
       };
     }
 
-    const spanMs = p === '24h' ? 24 * hourMs : p === '30d' ? 30 * dayMs : 6 * dayMs;
+    const spanMs = p === '24h' ? 24 * hourMs : p === '30d' ? 30 * dayMs : 7 * dayMs;
     const startMs = endMs - spanMs;
     const count = ANOMALY_TEMP_CURVE_7D.length;
 
@@ -325,17 +327,11 @@ export class Analytics {
       formatPtNumber(yMax - i * yStep, tickDigits),
     );
 
-    const denom = Math.max(1, samples.length - 1);
-    const startTs = samples[0].timestamp;
-    const totalTs = samples[samples.length - 1].timestamp - startTs;
+    const totalTs = (this.period() === '30d' ? 30 : this.period() === '7d' ? 7 : 1) * dayMs;
+    const startTs = this.sampleTime() - totalTs;
 
-    const points: TrendPointView[] = samples.map((s, idx) => {
-      const x =
-        samples.length === 1
-          ? 100
-          : totalTs > 0
-            ? ((s.timestamp - startTs) * 100) / totalTs
-            : (idx * 100) / denom;
+    const points: TrendPointView[] = samples.map((s) => {
+      const x = Math.min(100, Math.max(0, ((s.timestamp - startTs) * 100) / totalTs));
       return {
         x,
         y: toY(s.current),
@@ -412,13 +408,13 @@ export class Analytics {
       };
     }
 
-    const avgT = temp.reduce((sum, s) => sum + s.current, 0) / Math.max(1, temp.length);
+    const avgT = this.summary()?.avgTemp ?? temp.reduce((sum, s) => sum + s.current, 0) / Math.max(1, temp.length);
     const prevAvgT = temp[0]?.previous !== null
       ? temp.reduce((sum, s) => sum + (s.previous ?? s.current), 0) / Math.max(1, temp.length)
       : null;
     const diffT = prevAvgT !== null ? avgT - prevAvgT : 0;
 
-    const avgV = vib.reduce((sum, s) => sum + s.current, 0) / Math.max(1, vib.length);
+    const avgV = this.summary()?.avgVib ?? vib.reduce((sum, s) => sum + s.current, 0) / Math.max(1, vib.length);
     const prevAvgV = vib[0]?.previous !== null
       ? vib.reduce((sum, s) => sum + (s.previous ?? s.current), 0) / Math.max(1, vib.length)
       : null;
@@ -427,7 +423,7 @@ export class Analytics {
     const uptime = this.demo() ? Math.min(99.9, Math.max(94.0, a.uptimePct)) : NaN;
     const count = this.demo()
       ? Math.max(assetAlerts.length, a.health === 'anomaly' ? 3 : 0)
-      : assetAlerts.length;
+      : this.summary()?.alerts ?? assetAlerts.length;
 
     return {
       avgTemp: `${formatPtNumber(avgT)} °C`,
@@ -466,8 +462,8 @@ export class Analytics {
       };
     }
 
-    const peakT = Math.max(...temp.map((s) => s.current));
-    const peakV = Math.max(...vib.map((s) => s.current));
+    const peakT = this.summary()?.peakTemp ?? Math.max(...temp.map((s) => s.current));
+    const peakV = this.summary()?.peakVib ?? Math.max(...vib.map((s) => s.current));
     const maxTemp = `${formatPtNumber(peakT)} °C`;
     const maxVib = `${formatPtNumber(peakV)} mm/s`;
 
@@ -545,13 +541,14 @@ export class Analytics {
   protected exportReport(): void {
     const a = this.asset();
     const { temp, vib } = this.generatedSeries();
+    if (!this.canExport() || !temp.length) return;
     const header =
       'Equipamento,Periodo,Indice_Amostra,Rotulo,Temperatura_Atual_C,Temperatura_Anterior_C,Vibracao_Atual_mms,Vibracao_Anterior_mms\n';
     const rows = temp
       .map((t, idx) => {
         const v = vib[idx];
         return [
-          `"${a.code}"`,
+          `"${a.code.replace(/^[=+@-]/, c => "'"+c).replaceAll('"', '""')}"`,
           `"${this.period()}"`,
           idx + 1,
           `"${t.label}"`,

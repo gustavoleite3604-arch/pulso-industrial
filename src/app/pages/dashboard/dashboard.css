@@ -66,6 +66,7 @@ p {
 }
 .header-inner {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   max-width: 1920px;
   margin-inline: auto;
@@ -466,6 +467,8 @@ select option {
 .system-chip {
   align-self: start;
   justify-self: end;
+  min-width: 0;
+  max-width: 100%;
   margin-top: 1px;
   border-radius: 999px;
   border: 1px solid rgba(86, 136, 172, 0.3);
@@ -486,6 +489,9 @@ select option {
   gap: 8px;
 }
 .system-chip button {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.25;
   background: none;
   border: 0;
   padding: 8px 0;
@@ -508,6 +514,7 @@ select option {
 .live-label i,
 .running i {
   width: 8px;
+  flex: none;
   height: 8px;
   border-radius: 50%;
   background: var(--accent-green);
@@ -545,6 +552,10 @@ select option {
 }
 .popover {
   position: absolute;
+  max-height: min(60dvh, 420px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  z-index: 2;
   top: calc(100% + 8px);
   padding: 9px;
   background: var(--surface);
@@ -589,7 +600,6 @@ select option {
   gap: 12px;
   margin: 25px 1px 12px;
   color: var(--text-primary);
-  text-shadow: 0 1px 5px #06101a;
 }
 .section-line > span:first-child {
   font-weight: 650;
@@ -777,6 +787,7 @@ select option {
 .equipment-left,
 .equipment-right {
   display: flex;
+  container-type: inline-size;
   flex-direction: column;
   gap: 9px;
   min-width: 0;
@@ -1590,6 +1601,7 @@ select option {
 }
 
 .modal-close {
+  flex: none;
   border: none;
   background: var(--surface-muted);
   color: var(--text-secondary);
@@ -1802,6 +1814,19 @@ select option {
   }
 }
 @media (max-width: 1275px) {
+  .header-top {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  }
+  .system-chip {
+    max-width: 365px;
+  }
+  .search-shortcuts {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
   .header-bottom {
     flex-wrap: wrap;
   }
@@ -1841,25 +1866,27 @@ select option {
     font-size: 0.84rem;
   }
 }
-@media (max-width: 860px) {
+@media (max-width: 1275px), (max-height: 680px) {
+  .dashboard-header {
+    position: relative;
+  }
+}
+@media (max-width: 1050px) {
   .header-top {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 9px;
+  }
+  .brand {
+    justify-self: start;
+  }
+  .system-chip {
+    max-width: 100%;
+    align-self: center;
   }
   .search-wrap {
     grid-column: 1 / -1;
     order: 3;
     max-width: none;
-  }
-  .search-shortcuts {
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-  .search-shortcuts::-webkit-scrollbar {
-    display: none;
   }
   .brand img {
     height: 50px;
@@ -1874,15 +1901,55 @@ select option {
     margin-top: 17px;
   }
 }
+@media (max-width: 800px) {
+  .equipment-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpi {
+    min-height: 94px;
+  }
+}
+@container (max-width: 365px) {
+  .asset-tabs, .indicator-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+  .asset-tabs {
+    gap: 3px;
+  }
+  .indicator-list > div:nth-child(odd) {
+    border-left: 0;
+  }
+  .plot text {
+    font-size: 12px;
+  }
+  .asset-tabs button, .metric-tabs button, .chart-toolbar select {
+    min-height: 36px;
+  }
+  .chart-toolbar > * {
+    width: 100%;
+  }
+  .metric-tabs button {
+    flex: 1;
+  }
+}
 @media (max-width: 640px) {
+  .header-inner {
+    padding-block: 8px;
+    gap: 7px;
+  }
   .brand {
     gap: 6px;
   }
   .brand img {
-    height: 42px;
+    height: clamp(34px, 10vw, 44px);
   }
   .brand-name {
-    font-size: 0.9rem;
+    font-size: clamp(0.79rem, 3.65vw, 1rem);
   }
   :host {
     --gutter: 12px;
@@ -1894,26 +1961,80 @@ select option {
     display: none;
   }
   .system-chip {
+    padding-inline: 8px;
+    font-size: clamp(0.68rem, 2.95vw, 0.8rem);
     min-height: 34px;
+  }
+  .system-chip button {
+    gap: 5px;
+    padding-block: 5px;
+  }
+  .search-box {
+    padding-inline: 4px;
+  }
+  .search-box input {
+    text-overflow: ellipsis;
+    padding-inline: 3px;
+  }
+  .search-ai-btn {
+    padding-inline: 8px;
+  }
+  .search-wrap:not(:focus-within) .search-shortcuts {
+    display: none;
+  }
+  .header-inner:has(.primary-nav.expanded) .search-shortcuts {
+    display: flex;
+  }
+  .header-bottom {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .menu-toggle {
+    order: -1;
+    padding: 7px;
+  }
+  .plant-select {
+    justify-self: start;
+    max-width: 100%;
+    gap: 3px;
+  }
+  .plant-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plant-select-wrap {
+    min-width: 0;
+  }
+  .unit-label {
+    font-size: 0.55rem;
+  }
+  .plant-select select {
+    font-size: 0.75rem;
   }
   .toolbar-actions {
     gap: 5px;
   }
   .toolbar-actions .round {
-    width: 30px;
-    height: 30px;
+    width: 36px;
+    height: 36px;
   }
   .account-link {
     font-size: 0.78rem;
   }
   .primary-nav.expanded {
+    grid-column: 1 / -1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .primary-nav button {
+    min-height: 42px;
+    padding-inline: 6px;
+    gap: 5px;
     font-size: 0.8rem;
+    white-space: normal;
+    text-align: left;
   }
   .notifications {
-    right: -36px;
+    right: -41px;
     width: min(270px, calc(100vw - 24px));
   }
   .kpi-grid {
@@ -1929,14 +2050,13 @@ select option {
     font-size: 0.93rem;
   }
   .live-label {
-    font-size: 0.56rem;
+    display: none;
   }
   .asset-panel {
     padding: 11px;
   }
-  .equipment-grid,
   .context-column {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .asset-title {
     gap: 6px;
@@ -1967,7 +2087,7 @@ select option {
     min-height: 159px;
   }
   .indicator-list small {
-    font-size: 0.64rem;
+    font-size: 0.7rem;
   }
   .pump-stage {
     min-height: 0;
@@ -2004,14 +2124,77 @@ select option {
   }
   .modal-card {
     padding: 12px;
+    overflow-wrap: anywhere;
+  }
+  .modal-3d-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modal-head h3 {
+    font-size: 1rem;
   }
   .modal-actions {
     flex-wrap: wrap;
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 535px) {
   .menu-toggle span {
     display: none;
+  }
+  .account-link {
+    line-height: 40px;
+  }
+}
+@media (max-width: 445px) {
+  .account-link span {
+    display: none;
+  }
+  .account-link {
+    text-transform: capitalize;
+  }
+}
+@media (max-width: 370px) {
+  .toolbar-actions {
+    gap: 3px;
+  }
+  .toolbar-actions .round {
+    width: 33px;
+    height: 34px;
+  }
+  .account-link {
+    padding-inline: 2px;
+  }
+  .notifications {
+    right: -36px;
+  }
+  .plant-select select {
+    font-size: 0.7rem;
+  }
+  .plant-select > .icon {
+    display: none;
+  }
+  .kpi {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .kpi-icon {
+    width: 26px;
+  }
+  .kpi-meta strong {
+    font-size: 1.3rem;
+  }
+  .kpi-meta > span {
+    font-size: 0.7rem;
+  }
+  .primary-nav button {
+    font-size: 0.75rem;
+  }
+  .asset-footer {
+    padding: 10px 8px;
+    gap: 8px;
+  }
+  .next-maint {
+    gap: 4px;
+    padding-left: 6px;
   }
 }

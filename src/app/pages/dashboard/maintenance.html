@@ -1,3 +1,4 @@
+<p role="status" [hidden]="!orders.warning()">{{ orders.warning() }}</p>
 @let counts = kpis();
 
 <header class="maint-header">
@@ -160,7 +161,7 @@
             class="order-row"
             [class.selected]="selectedOrder()?.id === order.id"
             [attr.aria-selected]="selectedOrder()?.id === order.id"
-            (click)="selectOrder(order)"
+            (click)="selectOrder(order, details)"
           >
             <span class="col-order">
               <strong>{{ order.title }}</strong>
@@ -234,7 +235,7 @@
     </footer>
   </section>
 
-  <section class="detail-panel panel" aria-live="polite">
+  <section #details tabindex="-1" class="detail-panel panel" aria-live="polite">
     @if (selectedOrder(); as active) {
       <div class="detail-code-row">
         <strong class="order-code">{{ active.code }}</strong>
@@ -357,7 +358,7 @@
       <button
         type="button"
         class="agenda-item"
-        (click)="selectOrder(item); agendaDialog.close()"
+        (click)="agendaDialog.close(); selectOrder(item, details)"
       >
         <time>{{ item.deadline }}</time>
         <div>
@@ -439,7 +440,7 @@
           type="text"
           name="deadline"
           placeholder="Ex.: Hoje, 16:00 ou 2026-12-28"
-          [value]="editingOrder()?.deadline ?? today()"
+          [value]="editingOrder()?.date ?? editingOrder()?.deadline ?? today()"
         />
       </label>
     </div>

@@ -1,0 +1,309 @@
+<header>
+  <h1>Integrações</h1>
+  <div class="actions">
+    <button class="history" (click)="openEvents(log)">
+      <svg><use href="/icons.svg#clock-ring" /></svg>Histórico de eventos
+    </button>
+    <button class="primary" (click)="openEditor(editor, demo() ? 'mqtt' : 'rest')">
+      <svg><use href="/icons.svg#plus" /></svg>Nova integração
+    </button>
+  </div>
+</header>
+<div class="workspace">
+  <section class="browser panel" aria-label="Integrações disponíveis">
+    <div class="tabs" role="group" aria-label="Visualização de integrações">
+      <button [attr.aria-pressed]="!catalog()" (click)="changeTab(false)">
+        Conexões ({{ connections().length }})
+      </button>
+      <button [attr.aria-pressed]="catalog()" (click)="changeTab(true)">Catálogo</button>
+    </div>
+    <div class="tools">
+      <label>
+        <svg><use href="/icons.svg#search" /></svg>
+        <input
+          type="search"
+          placeholder="Buscar integração..."
+          aria-label="Buscar integração"
+          [(ngModel)]="search"
+        />
+      </label>
+      @if (!catalog()) {
+        <label>
+          <svg><use href="/icons.svg#filter" /></svg>
+          <select aria-label="Status da integração" [(ngModel)]="filter">
+            <option value="">Todos os status</option>
+            @for (state of states; track state) {
+              <option [value]="state">{{ statusNames[state] }}</option>
+            }
+          </select>
+          <svg class="down"><use href="/icons.svg#down" /></svg>
+        </label>
+      }
+    </div>
+    <div class="rows">
+      @if (!catalog()) {
+        @for (c of filtered(); track c.id) {
+          <button
+            class="row"
+            [attr.aria-pressed]="selected()?.id === c.id"
+            (click)="select(c.id, details)"
+          >
+            <span class="icon" [class]="c.protocol"
+              ><svg><use [attr.href]="'/icons.svg#' + c.protocol" /></svg
+            ></span>
+            <span class="copy"
+              ><strong>{{ c.name }}</strong
+              ><span>{{ c.description }}</span></span
+            >
+            <span class="badge" [class]="c.status">
+              <svg>
+                <use
+                  [attr.href]="
+                    '/icons.svg#' +
+                    (c.status === 'connected'
+                      ? 'check-ring'
+                      : c.status === 'retry'
+                        ? 'reconnect'
+                        : c.status === 'disabled'
+                          ? 'pause'
+                          : 'alert-triangle')
+                  "
+                />
+              </svg>
+              {{ statusNames[c.status] }}
+            </span>
+            <svg class="chevron"><use href="/icons.svg#chevron-right" /></svg>
+          </button>
+        }
+      } @else {
+        @for (kind of catalogItems(); track kind) {
+          <button class="row" (click)="openEditor(editor, kind)">
+            <span class="icon" [class]="kind"
+              ><svg><use [attr.href]="'/icons.svg#' + kind" /></svg
+            ></span>
+            <span class="copy"
+              ><strong>{{ protocols[kind].label }}</strong
+              ><span>{{ protocols[kind].description }}</span></span
+            >
+            <span class="add">{{ demo() || kind === 'rest' ? 'Adicionar' : 'Detalhes' }}</span>
+            <svg class="chevron">
+              <use
+                [attr.href]="
+                  demo() || kind === 'rest' ? '/icons.svg#plus' : '/icons.svg#chevron-right'
+                "
+              />
+            </svg>
+          </button>
+        }
+      }
+      @if (!(catalog() ? catalogItems().length : filtered().length)) {
+        <div class="empty">
+          <strong>Nenhuma integração encontrada</strong>
+          <button (click)="resetFilters()">Limpar filtros</button>
+        </div>
+      }
+    </div>
+  </section>
+  <section #details tabindex="-1" class="detail panel" aria-label="Detalhes da integração">
+    @if (catalog()) {
+      <div class="intro">
+        <span class="icon mqtt"
+          ><svg><use href="/icons.svg#network" /></svg
+        ></span>
+        <h2>Catálogo de integrações</h2>
+        <p>
+          {{
+            demo()
+              ? 'Escolha um protocolo para simular a conexão de um equipamento nesta unidade.'
+              : 'Adicione uma conexão de leitura à API REST. Para outros protocolos, consulte os detalhes de integração.'
+          }}
+        </p>
+      </div>
+    } @else if (selected(); as c) {
+      @let device = asset();
+      @let last = reading();
+      <div class="heading">
+        <h2>{{ c.name }}</h2>
+        <span class="badge" [class]="c.status"><i></i>{{ statusNames[c.status] }}</span>
+        <button
+          class="edit"
+          [disabled]="testing() === c.id"
+          (click)="openEditor(editor, c.protocol, c)"
+          aria-label="Editar integração"
+          title="Editar integração"
+        >
+          <svg><use href="/icons.svg#edit" /></svg>
+        </button>
+      </div>
+      <div class="flow" [class.inactive]="c.status !== 'connected'">
+        <div>
+          <div class="visual">
+            @if (device) {
+              <span
+                class="machine"
+                [style.background-position]="photoPosition(device.modelId ?? device.id)"
+              ></span>
+            }
+          </div>
+          <b>{{ device?.code ?? 'Sem equipamento' }}</b>
+        </div>
+        <span class="link"></span>
+        <div>
+          <div class="visual">
+            @if (c.protocol === 'mqtt') {
+              <img src="/images/gateway.svg" alt="" />
+            } @else {
+              <span class="icon" [class]="c.protocol"
+                ><svg><use [attr.href]="'/icons.svg#' + c.protocol" /></svg
+              ></span>
+            }
+          </div>
+          <b>{{ protocols[c.protocol].node }}</b>
+        </div>
+        <span class="link"></span>
+        <div>
+          <div class="visual"><img class="logo" src="/images/logo-pulso-gear.png" alt="" /></div>
+          <b>Pulso Industrial</b>
+        </div>
+      </div>
+      <div class="last">
+        <h3>Última leitura</h3>
+        <span>{{ last ? clock.format(last.recordedAt) : 'Sem leitura' }}</span>
+      </div>
+      <div class="metrics">
+        <div class="temperature">
+          <svg><use href="/icons.svg#thermometer" /></svg>
+          <span
+            >Temperatura<strong>{{ format(last?.temperatureC) }} °C</strong></span
+          >
+        </div>
+        <div class="vibration">
+          <svg><use href="/icons.svg#pulse" /></svg>
+          <span
+            >Vibração RMS<strong>{{ format(last?.vibrationMms) }} mm/s</strong></span
+          >
+        </div>
+      </div>
+      <dl>
+        <div>
+          <dt>{{ demo() ? 'Intervalo de coleta' : 'Atualização do painel' }}</dt>
+          <dd>{{ demo() ? c.seconds : interval() }} s</dd>
+        </div>
+        <div>
+          <dt>{{ demo() ? 'Latência' : 'Latência do último teste' }}</dt>
+          <dd>{{ c.latency != null ? c.latency + ' ms' : '—' }}</dd>
+        </div>
+      </dl>
+      @if (notice()) {
+        <p class="notice" role="status">{{ notice() }}</p>
+      }
+      <div class="actions">
+        <button class="events" (click)="openEvents(log, c.id)">
+          <svg><use href="/icons.svg#events" /></svg>Ver eventos
+        </button>
+        <button class="primary test" [disabled]="!!testing() || !c.enabled" (click)="test()">
+          <svg><use href="/icons.svg#resume" /></svg
+          >{{ testing() === c.id ? 'Testando…' : 'Testar conexão' }}
+        </button>
+      </div>
+    } @else {
+      <div class="empty">
+        <svg><use href="/icons.svg#network" /></svg>
+        <p>Ajuste a busca ou o status para visualizar uma conexão.</p>
+      </div>
+    }
+  </section>
+</div>
+<dialog #editor aria-labelledby="integration-title">
+  <div class="heading">
+    <h2 id="integration-title">{{ draft().id ? 'Editar integração' : 'Nova integração' }}</h2>
+    <button aria-label="Fechar" (click)="editor.close()">
+      <svg><use href="/icons.svg#close" /></svg>
+    </button>
+  </div>
+  <form ngNoForm (submit)="save($event, editor)">
+    <p>
+      {{ unit().cityState }} ·
+      {{
+        demo()
+          ? 'Simulação local. Nenhum dispositivo físico será configurado.'
+          : 'Preferências de leitura salvas neste navegador.'
+      }}
+    </p>
+    <label
+      >Protocolo
+      <select
+        [disabled]="!!draft().id"
+        [ngModel]="draft().protocol"
+        (ngModelChange)="changeProtocol($event)"
+      >
+        @for (k of kinds; track k) {
+          <option [value]="k">{{ protocols[k].label }}</option>
+        }
+      </select>
+    </label>
+    @if (!demo() && draft().protocol !== 'rest') {
+      <p>
+        O servidor recebe leituras pela API REST. Para usar {{ protocols[draft().protocol].label }},
+        é preciso configurar um adaptador externo. O modo demonstrativo permite simular este
+        protocolo.
+      </p>
+      <button type="button" (click)="changeProtocol('rest')">Usar API REST</button>
+    } @else {
+      <label>Nome da integração<input required maxlength="42" [(ngModel)]="draft().name" /></label>
+      <label>Descrição<input required maxlength="75" [(ngModel)]="draft().description" /></label>
+      <label
+        >Equipamento
+        <select required [(ngModel)]="draft().assetId">
+          @for (item of fleet(); track item.id) {
+            <option [value]="item.id">{{ item.code }} · {{ item.sector }}</option>
+          }
+        </select>
+      </label>
+      @if (demo()) {
+        <label
+          >Intervalo de coleta (s)<input
+            type="number"
+            min="1"
+            max="3600"
+            step="1"
+            required
+            [(ngModel)]="draft().seconds"
+        /></label>
+      }
+      <label class="enabled"
+        ><input type="checkbox" [(ngModel)]="draft().enabled" />Conexão ativa</label
+      >
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+      }
+      <button type="submit" class="primary">
+        {{ draft().id ? 'Salvar alterações' : 'Adicionar integração' }}
+      </button>
+    }
+  </form>
+</dialog>
+<dialog #log aria-labelledby="events-title">
+  <div class="heading">
+    <h2 id="events-title">{{ eventFilter() ? selected()?.name : 'Histórico de eventos' }}</h2>
+    <button aria-label="Fechar histórico" (click)="log.close()">
+      <svg><use href="/icons.svg#close" /></svg>
+    </button>
+  </div>
+  <p>
+    {{ unit().cityState }} · {{ demo() ? 'Modo demonstrativo' : 'API de telemetria' }} · Histórico
+    local
+  </p>
+  <div class="log">
+    @for (e of events(); track $index) {
+      <div>
+        <time>{{ date.format(e.time) }}</time><strong
+          >{{ e.name }} · {{ statusNames[e.status] }}</strong
+        >
+        <p>{{ e.message }}</p>
+      </div>
+    } @empty {
+      <p>Nenhum evento registrado. Aqui aparecem os testes e as alterações das conexões.</p>
+    }
+  </div>
+</dialog>

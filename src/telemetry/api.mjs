@@ -193,16 +193,25 @@ export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
 
   router.get('/snapshot', (req, res) => {
     const { unitId, assetId, range = '24h' } = req.query;
-    if (!units.has(unitId) || !devices.has(assetId) || !['1h', '12h', '24h'].includes(range))
+    if (!units.has(unitId) || !devices.has(assetId) || !['1h', '12h', '24h', '7d', '30d'].includes(range))
       return res.status(400).json({ error: 'Unidade, ativo ou período inválido.' });
 
     const context = { mode, unitId, assetId, range };
     if (mode === 'demo') return res.json({ ...context, latest: [], history: [], alerts: [] });
 
     const now = Date.now();
-    const span = Number.parseInt(range, 10) * hour;
-    const start = now - span;
-    const end = now + 60_000;
+    const span = Number.parseInt(range, 10) * hour * (range.endsWith('d') ? 24 : 1);
+    let start = now - span;
+    let end = now + 60_000;
+    if (req.query.alertId !== undefined) {
+      const id = req.query.alertId;
+      if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) return res.sendStatus(400);
+      const event = database().prepare('SELECT openedAt FROM alerts WHERE id=? AND assetId=? AND unitId=?')
+        .get(id, assetId, unitId);
+      if (!event) return res.sendStatus(404);
+      end = event.openedAt;
+      start = end - 30 * 60_000;
+    }
     const bucket = Math.ceil((end - start + 1) / 120);
     const history = database()
       .prepare(
@@ -224,8 +233,14 @@ export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
     `,
       )
       .all(unitId);
+    const summary = req.query.analysis === '1' ? database().prepare(`
+      SELECT COUNT(*) AS samples, AVG(temperatureC) AS avgTemp, AVG(vibrationMms) AS avgVib,
+        MAX(temperatureC) AS peakTemp, MAX(vibrationMms) AS peakVib,
+        (SELECT COUNT(*) FROM alerts WHERE unitId=? AND assetId=? AND openedAt BETWEEN ? AND ?) AS alerts
+      FROM readings WHERE unitId=? AND assetId=? AND recordedAt BETWEEN ? AND ?
+    `).get(unitId, assetId, start, end, unitId, assetId, start, end) : undefined;
     res.json({
-      ...context,
+      ...context, summary, sampledAt: now,
       latest: catalog.map(({ id }) => latest(unitId, id)).filter(Boolean),
       history,
       alerts,

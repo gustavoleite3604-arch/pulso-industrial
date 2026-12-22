@@ -761,3 +761,25 @@ svg {
     font-size: 0.74em;
   }
 }
+
+@media (max-width: 445px) {
+  .trends-legend {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .grid-v.minor span {
+    display: none;
+  }
+  .metric-pill {
+    left: 0;
+    top: -25px;
+    padding-inline: 8px;
+  }
+  .plot {
+    margin-top: 32px;
+    margin-right: 16px;
+  }
+  .control.equipment, .control.period {
+    flex-basis: 100%;
+  }
+}

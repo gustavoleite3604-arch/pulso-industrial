@@ -78,7 +78,7 @@
       @if (chart.last; as last) {
         <div
           class="plot"
-          (pointermove)="hoverChart($event, chart.key)"
+          (pointerdown)="hoverChart($event, chart.key)" (pointermove)="hoverChart($event, chart.key)"
           (pointerleave)="hover.set(null)"
         >
           <span class="axis">{{ chart.label }} ({{ chart.unit }})</span>

@@ -1,0 +1,586 @@
+<header class="reports-header">
+  <h1>Relatórios</h1>
+
+  <div class="header-actions">
+    <button
+      type="button"
+      class="secondary-btn"
+      (click)="scheduleForm.reset(); scheduleSendDialog.showModal()"
+    >
+      <svg aria-hidden="true"><use href="/icons.svg#calendar" /></svg>
+      <span>Agendar relatório</span>
+    </button>
+
+    <button
+      type="button"
+      class="primary-btn"
+      (click)="newReportForm.reset(); newReportDialog.showModal()"
+    >
+      <svg aria-hidden="true"><use href="/icons.svg#plus" /></svg>
+      <span>Novo relatório</span>
+    </button>
+  </div>
+</header>
+@if (message() || saved.warning()) {<p role="status">{{ saved.warning() || message() }}</p>}
+
+<div class="reports-workspace">
+  <!-- LEFT: REPORT LIBRARY -->
+  <section class="library-panel panel" aria-labelledby="reports-lib-heading">
+    <div class="library-head">
+      <h2 id="reports-lib-heading">
+        <svg aria-hidden="true"><use href="/icons.svg#layers" /></svg>
+        <span>Biblioteca de relatórios</span>
+      </h2>
+    </div>
+
+    <div class="library-tabs" role="tablist" aria-label="Categorias de relatórios">
+      <button
+        type="button"
+        role="tab"
+        [class.active]="activeTab() === 'recent'"
+        [attr.aria-selected]="activeTab() === 'recent'"
+        (click)="selectTab('recent')"
+      >
+        Recentes
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="activeTab() === 'scheduled'"
+        [attr.aria-selected]="activeTab() === 'scheduled'"
+        (click)="selectTab('scheduled')"
+      >
+        Agendados
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="activeTab() === 'templates'"
+        [attr.aria-selected]="activeTab() === 'templates'"
+        (click)="selectTab('templates')"
+      >
+        Modelos
+      </button>
+    </div>
+
+    <div class="search-filter-row">
+      <label class="search-input-box">
+        <svg aria-hidden="true"><use href="/icons.svg#search" /></svg>
+        <input
+          type="search"
+          aria-label="Buscar relatório"
+          placeholder="Buscar relatório..."
+          [value]="searchQuery()"
+          (input)="searchQuery.set($any($event.target).value); page.set(1)"
+        />
+      </label>
+
+      <button
+        type="button"
+        class="filter-btn"
+        [class.active]="showFilters() || formatFilter() !== 'all'"
+        [attr.aria-expanded]="showFilters()"
+        (click)="showFilters.set(!showFilters())"
+      >
+        <svg aria-hidden="true"><use href="/icons.svg#filter" /></svg>
+        <span>Filtros</span>
+      </button>
+    </div>
+
+    @if (showFilters()) {
+      <div class="format-pills" role="group" aria-label="Filtrar por formato">
+        <button
+          type="button"
+          [class.active]="formatFilter() === 'all'"
+          (click)="formatFilter.set('all'); page.set(1)"
+        >
+          Todos
+        </button>
+        <button
+          type="button"
+          [class.active]="formatFilter() === 'PDF'"
+          (click)="formatFilter.set('PDF'); page.set(1)"
+        >
+          Somente PDF
+        </button>
+        <button
+          type="button"
+          [class.active]="formatFilter() === 'XLSX'"
+          (click)="formatFilter.set('XLSX'); page.set(1)"
+        >
+          Somente XLSX
+        </button>
+      </div>
+    }
+
+    <div class="report-list" role="listbox" aria-label="Lista de relatórios">
+      @for (item of pagedReports(); track item.id) {
+        <div
+          role="option"
+          tabindex="0"
+          class="report-row"
+          [class.selected]="selectedReport()?.id === item.id"
+          [attr.aria-selected]="selectedReport()?.id === item.id"
+          (click)="selectReport(item, details)"
+          (keydown.enter)="selectReport(item, details)"
+          (keydown.space)="$event.preventDefault(); selectReport(item, details)"
+        >
+          <!-- Folded Document File Badge Icon (PDF / XLSX) -->
+          <span
+            class="file-icon"
+            [class.xlsx]="item.format === 'XLSX'"
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 36 42">
+              <path
+                class="doc-outline"
+                d="M7 2.5h15l8 8v27a2.5 2.5 0 0 1-2.5 2.5h-20.5a2.5 2.5 0 0 1-2.5-2.5v-32.5a2.5 2.5 0 0 1 2.5-2.5z"
+              />
+              <path class="doc-fold" d="M22 2.5v8h8" />
+              <rect class="doc-ribbon" x="2.5" y="21" width="29" height="13.5" rx="2.5" />
+              <text x="17" y="30.6" text-anchor="middle" class="doc-ext">{{ item.format }}</text>
+            </svg>
+          </span>
+
+          <span class="report-copy">
+            <strong>{{ item.title }}</strong>
+            <small>{{ item.scope }} · {{ item.format }}</small>
+          </span>
+
+          <time class="report-date">{{ item.dateLabel }}</time>
+
+          <button
+            type="button"
+            class="row-download-btn"
+            [attr.aria-label]="'Baixar ' + item.title + ' (' + item.format + ')'"
+            [title]="'Baixar ' + item.format"
+            (click)="$event.stopPropagation(); downloadReport(item)"
+          >
+            <svg aria-hidden="true"><use href="/icons.svg#download" /></svg>
+          </button>
+        </div>
+      } @empty {
+        <p class="empty-library" role="status">
+          Nenhum relatório encontrado para os critérios informados.
+        </p>
+      }
+    </div>
+
+    <footer class="library-footer">
+      <span class="pagination-summary">{{ rangeSummary() }}</span>
+
+      <div class="pagination-controls" role="navigation" aria-label="Paginação da biblioteca">
+        <button
+          type="button"
+          class="page-btn"
+          aria-label="Página anterior"
+          [disabled]="currentPage() <= 1"
+          (click)="goToPage(currentPage() - 1)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#chevron-left" /></svg>
+        </button>
+
+        @for (p of pageNumbers(); track p) {
+          <button
+            type="button"
+            class="page-btn"
+            [class.active]="p === currentPage()"
+            [attr.aria-current]="p === currentPage() ? 'page' : null"
+            (click)="goToPage(p)"
+          >
+            {{ p }}
+          </button>
+        }
+
+        <button
+          type="button"
+          class="page-btn"
+          aria-label="Próxima página"
+          [disabled]="currentPage() >= totalPages()"
+          (click)="goToPage(currentPage() + 1)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#chevron-right" /></svg>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- RIGHT: REPORT DOCUMENT PREVIEW -->
+  <section #details tabindex="-1" class="preview-panel panel" aria-labelledby="reports-preview-heading">
+    <div class="preview-head">
+      <h2 id="reports-preview-heading">
+        <svg aria-hidden="true"><use href="/icons.svg#doc" /></svg>
+        <span>Prévia do relatório</span>
+      </h2>
+
+      @if (selectedReport()) {
+        <button
+          type="button"
+          class="expand-preview-btn"
+          aria-label="Ampliar prévia do relatório"
+          title="Ampliar prévia"
+          (click)="expandedPreviewDialog.showModal()"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#expand" /></svg>
+        </button>
+      }
+    </div>
+
+    @if (selectedReport(); as active) {
+      <article class="report-sheet">
+        <header class="sheet-header">
+          <h3>{{ active.title }}</h3>
+          <p>{{ active.periodSubtitle }}</p>
+        </header>
+
+        @if (active.schedule) {<button class="secondary-btn" (click)="removeSchedule(active)">Cancelar agendamento</button>}
+      @switch (previewPage()) {
+          @case (1) {
+            <div class="sheet-kpis">
+              @for (tile of active.kpis; track tile.label) {
+                <div [class]="'sheet-kpi ' + tile.tone">
+                  <div class="sheet-kpi-label">
+                    <svg aria-hidden="true"><use [attr.href]="'/icons.svg#' + tile.icon" /></svg>
+                    <span>{{ tile.label }}</span>
+                  </div>
+                  <strong>{{ tile.value }}</strong>
+                </div>
+              }
+            </div>
+
+            @if (previewChart(); as chart) {
+              <div class="sheet-chart-block">
+                <h4>{{ active.chartTitle }}</h4>
+
+                <div class="sheet-plot">
+                  @for (tick of chart.ticks; track $index) {
+                    <div class="grid-h" [style.top.%]="tick.topPct">
+                      <span>{{ tick.label }}</span>
+                    </div>
+                  }
+
+                  @for (xLbl of chart.xLabels; track $index) {
+                    <div
+                      class="grid-v"
+                      [style.left.%]="($index * 100) / (chart.xLabels.length - 1)"
+                    >
+                      <span>{{ xLbl }}</span>
+                    </div>
+                  }
+
+                  <svg
+                    class="curve"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    role="img"
+                    [attr.aria-label]="active.chartTitle + ' — ' + chart.calloutText"
+                  >
+                    <defs>
+                      <linearGradient id="reportSheetGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="#e05a11" stop-opacity="0.26" />
+                        <stop offset="1" stop-color="#e05a11" stop-opacity="0.03" />
+                      </linearGradient>
+                    </defs>
+                    <path [attr.d]="chart.areaPath" stroke="none" fill="url(#reportSheetGrad)" />
+                    <path
+                      [attr.d]="chart.linePath"
+                      fill="none"
+                      stroke="#df5910"
+                      stroke-width="2.5"
+                      vector-effect="non-scaling-stroke"
+                    />
+                  </svg>
+
+                  <i class="start-bar" aria-hidden="true"></i>
+
+                  <div
+                    class="callout-anchor"
+                    [style.left.%]="chart.endX"
+                    [style.top.%]="chart.endY"
+                    aria-hidden="true"
+                  >
+                    <span class="solid-callout">{{ chart.calloutText }}</span>
+                  </div>
+
+                  <i class="end-ring" [style.left.%]="chart.endX" [style.top.%]="chart.endY"></i>
+                </div>
+              </div>
+            }
+
+            <div class="sheet-note">
+              <svg aria-hidden="true"><use href="/icons.svg#alert-triangle" /></svg>
+              <strong>{{ active.noteText }}</strong>
+            </div>
+          }
+
+          @case (2) {
+            <div class="sheet-page-section">
+              <h4> Quadro comparativo de indicadores (Página 2 de 3)</h4>
+              <table class="sheet-table">
+                <thead>
+                  <tr>
+                    <th>Indicador</th>
+                    <th>Referência</th>
+                    <th>Leitura</th>
+                    <th>Diagnóstico</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of active.tableRows; track $index) {
+                    <tr>
+                      <td>{{ row.metric }}</td>
+                      <td>{{ row.baseline }}</td>
+                      <td><strong>{{ row.current }}</strong></td>
+                      <td>{{ row.status }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          @case (3) {
+            <div class="sheet-page-section">
+              <h4>Parecer técnico e recomendações (Página 3 de 3)</h4>
+              <ul class="sheet-recs">
+                @for (rec of active.recommendations; track $index) {
+                  <li>{{ rec }}</li>
+                }
+              </ul>
+              <div class="sheet-note">
+                <svg aria-hidden="true"><use href="/icons.svg#check-ring" /></svg>
+                <strong>Pulso Industrial · Conferir os dados antes de usar</strong>
+              </div>
+            </div>
+          }
+        }
+      </article>
+
+      <footer class="preview-footer">
+        <div class="sheet-pager" role="group" aria-label="Páginas da prévia">
+          <button
+            type="button"
+            class="page-btn"
+            aria-label="Página anterior da prévia"
+            [disabled]="previewPage() <= 1"
+            (click)="stepPreviewPage(-1)"
+          >
+            <svg aria-hidden="true"><use href="/icons.svg#chevron-left" /></svg>
+          </button>
+
+          <span>{{ previewPage() }} de 3</span>
+
+          <button
+            type="button"
+            class="page-btn"
+            aria-label="Próxima página da prévia"
+            [disabled]="previewPage() >= 3"
+            (click)="stepPreviewPage(1)"
+          >
+            <svg aria-hidden="true"><use href="/icons.svg#chevron-right" /></svg>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="primary-btn download-cta"
+          (click)="downloadReport(active)"
+        >
+          <svg aria-hidden="true"><use href="/icons.svg#download" /></svg>
+          <span>Baixar {{ active.format }}</span>
+        </button>
+      </footer>
+    }
+  </section>
+</div>
+
+<!-- EXPANDED FULL PREVIEW DIALOG -->
+<dialog #expandedPreviewDialog class="rep-dialog rep-dialog-wide" aria-labelledby="exp-rep-title">
+  @if (selectedReport(); as active) {
+    <header class="dialog-head">
+      <div>
+        <h2 id="exp-rep-title">{{ active.title }} ({{ active.format }})</h2>
+        <small>{{ active.periodSubtitle }} · Emitido em {{ active.dateLabel }}</small>
+      </div>
+      <button
+        type="button"
+        class="icon-close"
+        aria-label="Fechar prévia ampliada"
+        (click)="expandedPreviewDialog.close()"
+      >
+        <svg aria-hidden="true"><use href="/icons.svg#close" /></svg>
+      </button>
+    </header>
+
+    <div class="sheet-kpis">
+      @for (tile of active.kpis; track tile.label) {
+        <div [class]="'sheet-kpi ' + tile.tone">
+          <div class="sheet-kpi-label">
+            <svg aria-hidden="true"><use [attr.href]="'/icons.svg#' + tile.icon" /></svg>
+            <span>{{ tile.label }}</span>
+          </div>
+          <strong>{{ tile.value }}</strong>
+        </div>
+      }
+    </div>
+
+    <table class="sheet-table">
+      <thead>
+        <tr>
+          <th>Indicador</th>
+          <th>Referência</th>
+          <th>Atual</th>
+          <th>Diagnóstico</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of active.tableRows; track $index) {
+          <tr>
+            <td>{{ row.metric }}</td>
+            <td>{{ row.baseline }}</td>
+            <td><strong>{{ row.current }}</strong></td>
+            <td>{{ row.status }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <ul class="sheet-recs">
+      @for (rec of active.recommendations; track $index) {
+        <li>{{ rec }}</li>
+      }
+    </ul>
+
+    <div class="dialog-actions">
+      <button type="button" class="secondary-btn" (click)="expandedPreviewDialog.close()">
+        Fechar
+      </button>
+      <button type="button" class="primary-btn" (click)="downloadReport(active)">
+        <svg aria-hidden="true"><use href="/icons.svg#download" /></svg>
+        <span>Baixar {{ active.format }}</span>
+      </button>
+    </div>
+  }
+</dialog>
+
+<!-- SCHEDULE AUTOMATIC DISPATCH DIALOG -->
+<dialog #scheduleSendDialog class="rep-dialog" aria-labelledby="sched-rep-title">
+  <p>O relatório é preparado ao abrir esta página após o horário local agendado. O envio por e-mail é manual.</p>
+  <form #scheduleForm (submit)="scheduleDispatch($event, scheduleForm, scheduleSendDialog)">
+    <header class="dialog-head">
+      <h2 id="sched-rep-title">Agendar envio de relatório</h2>
+      <button
+        type="button"
+        class="icon-close"
+        aria-label="Fechar agendamento"
+        (click)="scheduleSendDialog.close()"
+      >
+        <svg aria-hidden="true"><use href="/icons.svg#close" /></svg>
+      </button>
+    </header>
+
+    <div class="dialog-fields">
+      <label>
+        <span>Nome do envio programado</span>
+        <input
+          type="text"
+          name="title" pattern=".*\S.*" maxlength="120"
+          required
+          placeholder="Ex.: Desempenho semanal de utilidades"
+        />
+      </label>
+
+      <div class="field-grid">
+        <label>
+          <span>Frequência</span>
+          <select name="frequency">
+            <option value="Toda segunda · 07:00">Semanal (Seg · 07:00)</option>
+            <option value="Diário · 06:00">Diário (06:00)</option>
+            <option value="Dia 1º do mês · 08:00">Mensal (Dia 1º)</option>
+          </select>
+        </label>
+
+        <label>
+          <span>Formato</span>
+          <select name="format">
+            <option value="PDF">PDF Executivo</option>
+            <option value="XLSX">Planilha XLSX</option>
+          </select>
+        </label>
+      </div>
+
+      <label>
+        <span>Destinatário para envio manual</span>
+        <input
+          type="text"
+          name="recipient"
+          required
+          placeholder="engenharia@pulsoindustrial.com.br"
+        />
+      </label>
+    </div>
+
+    <div class="dialog-actions">
+      <button type="button" class="secondary-btn" (click)="scheduleSendDialog.close()">
+        Cancelar
+      </button>
+      <button type="submit" class="primary-btn">Salvar agendamento</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- GENERATE NEW REPORT DIALOG -->
+<dialog #newReportDialog class="rep-dialog" aria-labelledby="new-rep-title">
+  <form #newReportForm (submit)="createReport($event, newReportForm, newReportDialog)">
+    <header class="dialog-head">
+      <h2 id="new-rep-title">Novo relatório</h2>
+      <button
+        type="button"
+        class="icon-close"
+        aria-label="Fechar novo relatório"
+        (click)="newReportDialog.close()"
+      >
+        <svg aria-hidden="true"><use href="/icons.svg#close" /></svg>
+      </button>
+    </header>
+
+    <div class="dialog-fields">
+      <label>
+        <span>Título do relatório</span>
+        <input
+          type="text"
+          name="title" pattern=".*\S.*" maxlength="120"
+          required
+          placeholder="Ex.: Diagnóstico semanal de operação"
+        />
+      </label>
+
+      <div class="field-grid">
+        <label>
+          <span>Escopo / Equipamento</span>
+          <select name="scope">
+            <option value="plant">{{ unit().cityState }}</option>
+            @for (asset of fleet(); track asset.id) {
+              <option [value]="asset.id">{{ asset.code }}</option>
+            }
+          </select>
+        </label>
+
+        <label>
+          <span>Formato</span>
+          <select name="format">
+            <option value="PDF">PDF</option>
+            <option value="XLSX">XLSX</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button type="button" class="secondary-btn" (click)="newReportDialog.close()">
+        Cancelar
+      </button>
+      <button type="submit" class="primary-btn">Gerar relatório</button>
+    </div>
+  </form>
+</dialog>

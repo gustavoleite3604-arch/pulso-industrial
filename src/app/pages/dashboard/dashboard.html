@@ -1,5 +1,10 @@
 <div
   class="dashboard-shell"
+  (pointerdown)="touchSession()" (keydown)="touchSession()"
+  [class.hide-grid]="!preferences().showChartGrid"
+  [class.dense]="preferences().uiDensity === 'compacta'"
+  [class.strong-anomalies]="preferences().highContrastAnomalies"
+  [class.balanced]="preferences().viewer3dQuality === 'equilibrada'"
   (document:keydown.escape)="
     mobileMenu.set(false); showNotificationsPanel.set(false); searchFocused.set(false)
   "
@@ -161,9 +166,14 @@
         </nav>
 
         <div class="toolbar-actions">
-          <a class="account-link" routerLink="/conta">{{
-            account.user() ? 'Minha conta' : 'Entrar ou Cadastrar'
-          }}</a>
+          <a class="account-link" routerLink="/conta"
+             [attr.aria-label]="account.user() ? 'Minha conta' : 'Entrar ou Cadastrar'">
+            @if (account.user()) {
+              <span>Minha </span>conta
+            } @else {
+              Entrar<span> ou Cadastrar</span>
+            }
+          </a>
           <div class="notif-wrap">
             <button
               type="button"
@@ -173,7 +183,7 @@
               (click)="toggleNotificationsPanel()"
             >
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#bell" /></svg>
-              @if (unacknowledgedAlertsCount()) {
+              @if (preferences().notifyInApp && unacknowledgedAlertsCount()) {
                 <b class="count">{{ unacknowledgedAlertsCount() }}</b>
               }
             </button>
@@ -226,7 +236,7 @@
               ><strong>{{ kpi.value.replace('.', ',') }}</strong
               ><span>{{ kpi.labelLines.join(' ') }}</span></span
             >
-            <span class="kpi-trend" [class.amber]="kpi.trendTone === 'amber'">{{
+            @if (demoData()) {<span class="kpi-trend" [class.amber]="kpi.trendTone === 'amber'">{{
               kpi.trendText.replace('.', ',')
             }}</span>
             <svg
@@ -248,7 +258,7 @@
                 stroke-width="2"
                 fill="none"
               />
-            </svg>
+            </svg>}
           </button>
         }
       </section>
@@ -476,7 +486,7 @@
     }
     @if (activeNav() === 'monitoramento') {
       @defer (on immediate) {
-        <app-monitoring
+        <app-monitoring [preferences]="preferences()"
           [asset]="activeAsset()"
           [fleet]="fleetAssets()"
           [unitId]="selectedPlant().id"
@@ -508,7 +518,8 @@
           [today]="today()"
           [demo]="demoData()"
           (openAlerts)="selectNav('alertas')"
-          (visitCreated)="recordScheduledVisit($event)"
+          [scopeKey]="scopeKey()"
+          (visitChanged)="updateVisit($event)"
         />
       } @placeholder {
         <p role="status">Carregando manutenção…</p>
@@ -517,22 +528,25 @@
       }
     }
     @if (activeNav() === 'integracoes') {
-      <section class="surface subview-panel">
-        <header class="subview-header"><h1>Integrações</h1></header>
-        <div class="asset-sheet">
-          <h3>{{ telemetryLabel() }}</h3>
-          <p>Atualização do painel a cada {{ updateIntervalSec() }} s.</p>
-          @if (!demoData()) {
-            <p>
-              A API fornece temperatura e vibração. Carga, potência, eficiência e demais indicadores
-              são referências demonstrativas.
-            </p>
-          }
-          <button class="plain-btn" (click)="toggleLiveStreaming()">
-            {{ isLiveStreaming() ? 'Pausar atualizações' : 'Retomar atualizações' }}
-          </button>
-        </div>
-      </section>
+      @defer (on immediate) {
+        @if (telemetryMode() === 'checking' && !telemetryFailed()) {
+          <p role="status">Verificando a API de telemetria…</p>
+        } @else {
+          <app-integrations
+            [unit]="selectedPlant()"
+            [fleet]="fleetAssets()"
+            [demo]="demoData()"
+            [unavailable]="telemetryFailed()"
+            [readings]="latestReadings()"
+            [sampleTime]="sampleTime()"
+            [interval]="updateIntervalSec()"
+          />
+        }
+      } @placeholder {
+        <p role="status">Carregando integrações…</p>
+      } @error {
+        <p role="alert">Não foi possível abrir as integrações. Recarregue a página.</p>
+      }
     }
     @if (activeNav() === 'equipamentos') {
       @defer (on immediate) {
@@ -556,7 +570,9 @@
 
     @if (activeNav() === 'analises') {
       @defer (on immediate) {
-        <app-analytics
+        <app-analytics [canExport]="canExport()"
+            [(period)]="analysisPeriod"
+            [summary]="hasSensorHistory() ? unitSnapshot()?.summary : undefined"
           [asset]="activeAsset()"
           [fleet]="fleetAssets()"
           [alerts]="alerts()"
@@ -583,7 +599,7 @@
           [fleet]="fleetAssets()"
           [demo]="demoData()"
           [unavailable]="telemetryFailed()"
-          [history]="sensorHistory()"
+          [unitId]="selectedPlant().id"
           (acknowledge)="acknowledgeAlert($event)"
           (openMonitoring)="openAlertMonitoring($event)"
           (scheduleMaintenance)="openAlertMaintenance($event, visitForm, schedule)"
@@ -597,117 +613,41 @@
     }
 
     @if (activeNav() === 'relatorios') {
-      <section class="panel subview-panel">
-        <header class="subview-header">
-          <div>
-            <h2>Relatórios & Exportação de Telemetria</h2>
-            <p>
-              Exporte a fotografia atual em tempo real dos 12 ativos industriais em formato CSV.
-            </p>
-          </div>
-          <div class="filter-pills">
-            <button type="button" class="anomaly-cta" (click)="exportTelemetryCsv()">
-              Exportar CSV Agora ↓
-            </button>
-            <button type="button" class="back-btn" (click)="selectNav('dashboard')">
-              ← Dashboard
-            </button>
-          </div>
-        </header>
-
-        <div class="analytics-row summary-strip">
-          <div>
-            <span>Potência Total Planta</span
-            ><strong>{{ fleetSummary().totalPowerKw.toFixed(1) }} kW</strong>
-          </div>
-          <div>
-            <span>Eficiência Média</span
-            ><strong>{{ fleetSummary().avgEfficiency.toFixed(1) }}%</strong>
-          </div>
-          <div>
-            <span>Disponibilidade Global</span
-            ><strong>{{ fleetSummary().avgUptime.toFixed(2) }}%</strong>
-          </div>
-          <div>
-            <span>Alertas Pendentes</span><strong>{{ unacknowledgedAlertsCount() }}</strong>
-          </div>
-        </div>
-      </section>
+      @defer (on immediate) {
+        <app-reports [canExport]="canExport()"
+          [fleet]="fleetAssets()"
+          [unit]="selectedPlant()"
+          [alerts]="alerts()"
+          [demo]="demoData()"
+        />
+      } @placeholder {
+        <p role="status">Carregando relatórios…</p>
+      } @error {
+        <p role="alert">Não foi possível abrir os relatórios. Recarregue a página.</p>
+      }
     }
 
     @if (activeNav() === 'configuracoes') {
-      <section class="panel subview-panel">
-        <header class="subview-header">
-          <div>
-            <h2>Configurações de Telemetria & Limiares</h2>
-            <p>Ajuste a taxa de atualização dos gráficos e os gatilhos automáticos de alarme.</p>
-          </div>
-          <button type="button" class="back-btn" (click)="selectNav('dashboard')">
-            ← Voltar ao Dashboard
-          </button>
-        </header>
-
-        <div class="settings-grid">
-          <div class="setting-box">
-            <span>Taxa de Atualização em Tempo Real</span>
-            <div class="filter-pills">
-              <button
-                type="button"
-                [class.active]="updateIntervalSec() === 1"
-                (click)="setUpdateInterval(1)"
-              >
-                1s (Rápido)
-              </button>
-              <button
-                type="button"
-                [class.active]="updateIntervalSec() === 2"
-                (click)="setUpdateInterval(2)"
-              >
-                2s (Padrão)
-              </button>
-              <button
-                type="button"
-                [class.active]="updateIntervalSec() === 4"
-                (click)="setUpdateInterval(4)"
-              >
-                4s (Suave)
-              </button>
-            </div>
-          </div>
-
-          @if (demoData()) {
-            <label class="setting-box">
-              <span
-                >Limiar Crítico de Temperatura: <strong>{{ tempCriticalLimit() }} °C</strong></span
-              >
-              <input
-                type="range"
-                min="80"
-                max="95"
-                step="0.5"
-                [value]="tempCriticalLimit()"
-                (input)="onTempLimitInput($event)"
-              />
-            </label>
-
-            <label class="setting-box">
-              <span
-                >Limiar Crítico de Vibração: <strong>{{ vibCriticalLimit() }} mm/s</strong></span
-              >
-              <input
-                type="range"
-                min="4.8"
-                max="7.0"
-                step="0.1"
-                [value]="vibCriticalLimit()"
-                (input)="onVibLimitInput($event)"
-              />
-            </label>
-          } @else {
-            <p>Os limites da API são definidos no cadastro do equipamento.</p>
-          }
-        </div>
-      </section>
+      @defer (on immediate) {
+        <app-settings (applied)="applyPreferences($event)"
+          [plants]="plantUnits"
+          [selectedPlant]="selectedPlant()"
+          [liveStreaming]="isLiveStreaming()"
+          [updateIntervalSec]="updateIntervalSec()"
+          [tempCriticalLimit]="tempCriticalLimit()"
+          [vibCriticalLimit]="vibCriticalLimit()"
+          [demo]="demoData()"
+          (plantChange)="selectPlantUnit($event)"
+          (liveStreamingChange)="setLiveStreaming($event)"
+          (updateIntervalChange)="setUpdateInterval($event)"
+          (tempLimitChange)="setTempCriticalLimit($event)"
+          (vibLimitChange)="setVibCriticalLimit($event)"
+        />
+      } @placeholder {
+        <p role="status">Carregando configurações…</p>
+      } @error {
+        <p role="alert">Não foi possível abrir as configurações. Recarregue a página.</p>
+      }
     }
   </main>
   <ng-template #chartPanel>
@@ -736,7 +676,7 @@
       }
       @if (demoData() || metric() === 2 || hasSensorHistory()) {
         <div class="chart-heading">
-          <h3>{{ chart.title }}</h3>
+          <h3>{{ chart.title }} @if (point) { · {{point.timestamp}} }</h3>
           <strong [style.color]="chart.strokeColor"
             >{{ number(point ? point.value : chart.endPoint.value) }} {{ chart.unit }}</strong
           >
@@ -749,8 +689,9 @@
           [attr.aria-label]="
             chart.ariaLabel + ', leitura atual ' + chart.currentValue + ' ' + chart.unit
           "
-          (mousemove)="onChartMouseMove($event, chart)"
-          (mouseleave)="onChartMouseLeave(chart.id)"
+          (pointermove)="onChartMouseMove($event, chart)"
+          (pointerdown)="onChartMouseMove($event, chart)"
+          (pointerleave)="onChartMouseLeave(chart.id)"
         >
           <defs>
             <linearGradient [attr.id]="chart.areaGradientId" x1="0" y1="0" x2="0" y2="1">
@@ -922,7 +863,7 @@
       </div>
 
       <div class="modal-actions">
-        @if (demoData()) {
+        @if (demoData() && inspectedAsset().id === primaryAnomalyAsset().id) {
           <button type="button" class="secondary-modal-btn" (click)="toggleAnomalyMitigation()">
             {{ anomalyAlert().actionLabel }}
           </button>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 164 146">
+  <defs>
+    <linearGradient id="metal" x2=".22" y2="1">
+      <stop stop-color="#9ca2ac"/><stop offset=".1" stop-color="#555965"/><stop offset=".54" stop-color="#3c414b"/><stop offset="1" stop-color="#202329"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".9" y2=".25">
+      <stop stop-color="#242930"/><stop offset=".32" stop-color="#43464b"/><stop offset=".85" stop-color="#363b41"/><stop offset="1" stop-color="#262a30"/>
+    </linearGradient>
+    <linearGradient id="fin">
+      <stop stop-color="#111319"/><stop offset=".15" stop-color="#969aa1"/><stop offset=".42" stop-color="#393c43"/><stop offset=".75" stop-color="#292a2d"/><stop offset="1" stop-color="#090a0c"/>
+    </linearGradient>
+    <linearGradient id="gold"><stop stop-color="#80522d"/><stop offset=".4" stop-color="#ffce70"/><stop offset="1" stop-color="#99632f"/></linearGradient>
+    <radialGradient id="led"><stop stop-color="#caff9c"/><stop offset=".65" stop-color="#41dc3d"/><stop offset="1" stop-color="#197622"/></radialGradient>
+    <radialGradient id="shadow"><stop stop-color="#1a2a42" stop-opacity=".45"/><stop offset="1" stop-color="#1a2a42" stop-opacity="0"/></radialGradient>
+    <g id="port">
+      <rect width="23" height="19" rx="1" fill="#17181b" stroke="#08090c" stroke-width="1.5"/>
+      <rect x=".5" y=".5" width="22" height="18" rx="1" fill="#929088" stroke="#ebe6d3" stroke-width=".7"/>
+      <path d="M2 3h19v11h-5v3H8v-3H2z" fill="#06080a"/>
+      <path d="M5 4v3m2-3v3m2-3v3m2-3v3m2-3v3m2-3v3m2-3v3" stroke="#95794c"/>
+      <path d="M2 16h3m13 0h3" stroke="#434826" stroke-width="2"/>
+    </g>
+    <g id="rib">
+      <path d="M0 77v-7l15-17h4l-1 7L4 77z" fill="url(#fin)" stroke="#000" stroke-width=".5"/>
+      <path d="m1 70 15-17h3L4 70z" fill="#9298a1"/>
+      <path d="M1 71h3v6H1z" fill="#3f454c"/>
+    </g>
+    <g id="bolt"><circle r="2.3" fill="url(#fin)" stroke="#141612"/><path d="M-1 0h2M0-1v2" stroke="#0b0c10"/></g>
+  </defs>
+  <ellipse cx="76" cy="134" rx="75" ry="11" fill="url(#shadow)"/>
+  <path d="M103 100h30" stroke="url(#gold)" stroke-width="9"/>
+  <rect x="123" y="94" width="22" height="14" rx="6" fill="#17181b"/>
+  <path d="M134 100l3-91q1-7 9-5 5 1 4 8l-6 89q-5 7-10-1" fill="url(#fin)" stroke="#151820"/>
+  <rect x="132" y="87" width="14" height="19" rx="3" fill="url(#fin)"/>
+  <path d="m17 79 15-19 91 2 4 5-6 52-13 15z" fill="url(#metal)" stroke="#12151c"/>
+  <path d="m108 79 17-15-5 54-12 15z" fill="url(#fin)"/>
+  <path d="M115 86l7-7m-7 11 7-7m-7 11 7-7m-7 11 6-7m-6 11 6-7" stroke="#151619" stroke-width="2"/>
+  <g transform="translate(20 0) skewY(1.5)">
+    <use href="#rib"/><use href="#rib" x="8"/><use href="#rib" x="16"/><use href="#rib" x="24"/><use href="#rib" x="32"/><use href="#rib" x="40"/><use href="#rib" x="48"/><use href="#rib" x="56"/><use href="#rib" x="64"/><use href="#rib" x="72"/><use href="#rib" x="80"/>
+  </g>
+  <g transform="matrix(1 .027 -.038 1 15 75)">
+    <rect width="98" height="58" rx="6" fill="url(#metal)" stroke="#141820"/>
+    <rect x="4" y="4" width="90" height="50" rx="3" fill="url(#face)" stroke="#1d2026"/>
+    <use href="#bolt" x="7" y="7"/><use href="#bolt" x="91" y="7"/><use href="#bolt" x="7" y="51"/><use href="#bolt" x="91" y="51"/>
+    <use href="#port" x="15" y="23"/><use href="#port" x="43" y="23"/>
+    <path stroke="#ccc" stroke-width=".8" d="M24 19h5m24 0h5M73 13h4m-4 8h4m-4 8h4m-4 8h4"/>
+    <g fill="url(#led)" stroke="#285825">
+      <circle cx="81" cy="13" r="2.3"/><circle cx="81" cy="21" r="2.3"/><circle cx="81" cy="29" r="2.3"/><circle cx="81" cy="37" r="2.3"/>
+    </g>
+  </g>
+</svg>

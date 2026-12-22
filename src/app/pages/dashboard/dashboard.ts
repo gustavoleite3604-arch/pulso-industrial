@@ -1,11 +1,16 @@
+import { SystemPreferences, createDefaultPreferences, loadStoredPreferences, SETTINGS_STORAGE_KEY } from './preferences';
+import { localCollection } from './workspace-data';
 import catalog from '../../../telemetry/assets.json';
 import { Alerts } from './alerts';
 import { Analytics } from './analytics';
+import { Integrations } from './integrations';
 import { Maintenance } from './maintenance';
 import { Monitoring } from './monitoring';
+import { Reports } from './reports';
+import { Settings } from './settings';
 import { EquipmentCatalog } from './equipment-catalog';
 import { loadDemoEquipment } from './equipment-registration';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccountSession } from '../../account-session';
 import {
   Component,
@@ -19,7 +24,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { fetchTelemetry, TelemetrySnapshot } from './telemetry-client';
+import { fetchTelemetry, TelemetrySnapshot, AnalysisPeriod } from './telemetry-client';
 import {
   buildDonutChartView,
   buildSmoothWavePaths,
@@ -106,6 +111,7 @@ function createKpiWave(anchors: number[]) {
 }
 
 interface MaintenanceVisit {
+  id?: string;
   assetId: string;
   date: string;
   task: string;
@@ -118,8 +124,11 @@ const visitsKey = 'pulso-industrial.maintenance.v1';
   imports: [
     Alerts,
     Analytics,
+    Integrations,
     Maintenance,
     Monitoring,
+    Reports,
+    Settings,
     EquipmentCatalog,
     Pump3dViewer,
     NgTemplateOutlet,
@@ -129,6 +138,19 @@ const visitsKey = 'pulso-industrial.maintenance.v1';
   styleUrl: './dashboard.css',
 })
 export class Dashboard {
+  protected readonly preferences = signal(createDefaultPreferences());
+  protected readonly canExport = computed(() => !this.preferences().restrictGuestExports || !!this.account.user());
+  private lastActivity = Date.now();
+  protected touchSession(): void { this.lastActivity = Date.now(); }
+
+  protected applyPreferences(p: SystemPreferences): void {
+    this.preferences.set(p);
+    this.monitorRange.set(p.defaultChartWindow);
+    if (p.defaultChartWindow !== '1h') this.selectedRange.set(p.defaultChartWindow);
+    this.isLiveStreaming.set(p.autoRefresh);
+    this.updateIntervalSec.set(p.sampleIntervalSec);
+  }
+
   protected readonly account = inject(AccountSession);
   private readonly destroyRef = inject(DestroyRef);
   private readonly inspector = viewChild.required<ElementRef<HTMLDialogElement>>('inspector');
@@ -155,7 +177,14 @@ export class Dashboard {
   protected readonly assetHistory = computed(() =>
     this.alerts().filter((a) => a.equipmentId === this.activeAsset().id),
   );
-  protected readonly visits = signal<readonly MaintenanceVisit[]>([]);
+  private readonly visitStore = localCollection<MaintenanceVisit>(() => {
+    const unit = this.selectedPlant().id;
+    return this.demoData() && unit === 'unit-sp1' ? visitsKey : visitsKey + '.' + this.scopeKey();
+  });
+  protected readonly scopeKey = computed(() => this.selectedPlant().id + (this.demoData() ? '.demo' : '.integrated'));
+  protected readonly visits = computed(() => this.visitStore.items().map((v, i) => ({
+    ...v, id: v.id ?? 'legacy-' + v.assetId + '-' + v.date + '-' + i,
+  })));
   protected readonly assetVisits = computed(() =>
     this.visits().filter((v) => v.assetId === this.activeAsset().id),
   );
@@ -164,8 +193,7 @@ export class Dashboard {
   );
   protected readonly feedback = signal('');
   protected readonly today = computed(() => {
-    const [day, month, year] = this.formattedClock().dateLabel.split('/');
-    return [year, month, day].join('-');
+    return new Intl.DateTimeFormat('sv-SE',{timeZone:this.preferences().timezone}).format(this.nowDate());
   });
   protected readonly number = (value: number, digits = 1) =>
     Number.isFinite(value) ? value.toLocaleString('pt-BR', { maximumFractionDigits: digits }) : '—';
@@ -174,9 +202,12 @@ export class Dashboard {
     this.fleetAssets().find((a) => a.id === id)?.code ?? id;
 
   // Navigation & Popover UI Signals
-  protected readonly activeNav = signal<NavTabId>(inject(ActivatedRoute).snapshot.data['tab'] ?? 'dashboard');
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly activeNav = signal<NavTabId>(this.route.snapshot.data['tab'] ?? 'dashboard');
   protected readonly searchQuery = signal<string>('');
   protected readonly searchFocused = signal<boolean>(false);
+  protected readonly analysisPeriod = signal<AnalysisPeriod>('7d');
   protected readonly monitorRange = signal<TimeRangeKey>('1h');
   protected readonly sampleTime = signal(Date.now());
   protected readonly selectedRange = signal<TimeRangeKey>('24h');
@@ -261,7 +292,7 @@ export class Dashboard {
       this.telemetryMode() === 'demo' ||
       (this.telemetryMode() === 'checking' && !this.telemetryFailed()),
   );
-  private readonly unitSnapshot = computed(() => {
+  protected readonly unitSnapshot = computed(() => {
     const snapshot = this.snapshot();
     return snapshot?.unitId === this.selectedPlant().id ? snapshot : null;
   });
@@ -269,7 +300,15 @@ export class Dashboard {
     () => new Map(this.unitSnapshot()?.latest.map((reading) => [reading.assetId, reading])),
   );
   protected readonly fleetAssets = computed<readonly EquipmentAsset[]>(() => {
-    if (this.demoData()) return this.demoFleet();
+    if (this.demoData()) {
+      const temp = this.demoTempLimit(), vib = this.demoVibLimit();
+      if (temp === null && vib === null) return this.demoFleet();
+      return this.demoFleet().map(a => {
+        const tempLimit = temp ?? a.tempLimit, vibLimit = vib ?? a.vibLimit;
+        return {...a, tempLimit, vibLimit, health: a.health === 'offline' || a.health === 'maintenance'
+          ? a.health : a.temperature > tempLimit || a.vibration > vibLimit ? 'anomaly' : 'operational'};
+      });
+    }
     const readings = this.latestReadings();
     return (catalog as EquipmentAsset[]).map((asset) => {
       const sample = readings.get(asset.id);
@@ -445,6 +484,7 @@ export class Dashboard {
         title: temperature ? 'Temperatura acima do limite' : 'Vibração acima do limite',
         metricBadge: valText,
         time: this.sensorTime(alert.openedAt),
+        openedAt: alert.openedAt,
         message: `${label}: ${this.number(alert.value, 2)} ${unit} · Limite: ${this.number(alert.threshold, 2)} ${unit}${alert.closedAt === null ? '' : ' · Normalizado'}${alert.source === 'simulator' ? ' · Simulador' : ''}`,
         severity: temperature ? 'critical' : 'warning',
         acknowledged: this.readAlertIds().has(id) || alert.closedAt !== null,
@@ -459,7 +499,8 @@ export class Dashboard {
     new URLSearchParams({
       unitId: this.selectedPlant().id,
       assetId: this.activeAsset().id,
-      range: this.activeNav() === 'monitoramento' ? this.monitorRange() : this.selectedRange(),
+      range: this.activeNav() === 'monitoramento' ? this.monitorRange() : this.activeNav() === 'analises' ? this.analysisPeriod() : this.selectedRange(),
+      ...(this.activeNav() === 'analises' ? { analysis: '1' } : {}),
     }).toString(),
   );
   protected readonly sensorHistory = computed(() => {
@@ -472,6 +513,11 @@ export class Dashboard {
   protected readonly hasSensorHistory = computed(() => this.sensorHistory().length > 0);
 
   constructor() {
+    const navigation = this.route.data.subscribe(data => {
+      const tab = data['tab'] ?? 'dashboard';
+      if (tab !== this.activeNav()) this.selectNav(tab, false);
+    });
+    this.destroyRef.onDestroy(() => navigation.unsubscribe());
     effect(() => {
       if (!this.telemetryReady()) return;
       const query = this.telemetryQuery();
@@ -480,27 +526,27 @@ export class Dashboard {
     // Run live timers strictly in the browser after hydration so SSR prerendering never hangs
     afterNextRender(() => {
       void this.account.refresh().catch(() => {});
+      const p = loadStoredPreferences(this.selectedPlant().id);
+      this.applyPreferences(p);
+      this.selectedPlant.set(this.plantUnits.find(u => u.id === p.defaultUnitId) ?? this.plantUnits[0]);
+      try {
+        if (localStorage.getItem(SETTINGS_STORAGE_KEY)) {
+          this.demoTempLimit.set(p.tempCriticalLimit);
+          this.demoVibLimit.set(p.vibCriticalLimit);
+        }
+      } catch { /* The default thresholds remain available. */ }
       this.telemetryReady.set(true);
       this.nowDate.set(new Date());
-      try {
-        const stored: unknown = JSON.parse(localStorage.getItem(visitsKey) ?? '[]');
-        if (Array.isArray(stored)) {
-          this.visits.set(
-            stored.filter(
-              (v) =>
-                v &&
-                typeof v.assetId === 'string' &&
-                typeof v.date === 'string' &&
-                typeof v.task === 'string',
-            ),
-          );
-        }
-      } catch {
-        /* Scheduling also works within a single session. */
-      }
       const timerId = window.setInterval(() => {
         const now = new Date();
         this.nowDate.set(now);
+        if (this.account.user() && Date.now() - this.lastActivity >=
+            { '60m':1, '4h':4, '8h':8 }[this.preferences().sessionTimeout] * 3600000) {
+          this.touchSession();
+          void this.account.submit('logout',{}).then(() => this.account.user.set(null)).catch(() => {
+            this.feedback.set('Não foi possível encerrar a sessão automaticamente.');
+          });
+        }
 
         if (!this.isLiveStreaming()) {
           this.secondsSinceLastSample.update((s) => s + 1);
@@ -538,9 +584,9 @@ export class Dashboard {
         AbortSignal.any([pending.controller.signal, AbortSignal.timeout(5000)]),
       );
       if (this.pendingTelemetry !== pending || query !== this.telemetryQuery()) return;
-      this.sampleTime.set(Date.now());
+      this.sampleTime.set(snapshot.sampledAt ?? Date.now());
       this.snapshot.set(snapshot);
-      if (snapshot.mode === 'demo') this.restoreEquipment();
+      if (snapshot.mode === 'demo') {this.restoreEquipment(); this.loadScopedSeriesForAsset(this.activeAsset());}
       this.telemetryMode.set(snapshot.mode);
       this.telemetryFailed.set(false);
     } catch {
@@ -578,14 +624,21 @@ export class Dashboard {
   }
 
   // Computed Header Clock & Badge Signals
-  protected readonly formattedClock = computed(() => formatDateTimeParts(this.nowDate()));
+  protected readonly formattedClock = computed(() => {
+    const p = this.preferences();
+    const date = this.nowDate();
+    const [y,m,d] = this.today().split('-');
+    const dateLabel = p.dateFormat === 'AAAA-MM-DD' ? this.today() : p.dateFormat === 'MM/DD/AAAA' ? [m,d,y].join('/') : [d,m,y].join('/');
+    const timeLabel = date.toLocaleTimeString(p.language,{timeZone:p.timezone, hour12:false});
+    return {dateLabel,timeLabel,shortTime:timeLabel.slice(0,5)};
+  });
 
   protected readonly unacknowledgedAlertsCount = computed<number>(
     () => this.alerts().filter((a) => !a.acknowledged).length,
   );
 
   protected readonly navItems = computed<readonly NavItem[]>(() => {
-    const unread = this.unacknowledgedAlertsCount();
+    const unread = this.preferences().notifyInApp ? this.unacknowledgedAlertsCount() : 0;
     return [
       { id: 'dashboard', label: 'Dashboard', icon: 'home' },
       { id: 'equipamentos', label: 'Equipamentos', icon: 'gear' },
@@ -718,9 +771,9 @@ export class Dashboard {
       },
       {
         id: 'kpi-availability',
-        filterHealth: 'all',
-        value: `${summary.avgUptime.toFixed(1)}%`,
-        labelLines: ['Disponibilidade'],
+        filterHealth: this.demoData() ? 'all' : 'offline',
+        value: this.demoData() ? `${summary.avgUptime.toFixed(1)}%` : String(summary.offline),
+        labelLines: [this.demoData() ? 'Disponibilidade' : 'Sem sinal'],
         trendText: '↑ +0.1%',
         trendTone: 'positive',
         theme: 'cyan',
@@ -1236,6 +1289,7 @@ export class Dashboard {
       this.pushAlertIfDistinct({
         equipmentId: scopedAsset?.id ?? 'eq-102',
         equipment: scopedAsset?.code ?? 'Motobomba #102',
+        currentValue: nextChartTemp, limitValue:this.tempCriticalLimit(), unit:'°C',
         message: `Pico térmico: ${nextChartTemp.toFixed(1)} °C`,
         time: timeParts.shortTime,
         severity: 'critical',
@@ -1244,6 +1298,7 @@ export class Dashboard {
       this.pushAlertIfDistinct({
         equipmentId: scopedAsset?.id ?? 'eq-003',
         equipment: scopedAsset?.code ?? 'Bomba #03',
+        currentValue:nextChartVib, limitValue:this.vibCriticalLimit(), unit:'mm/s',
         message: `Vibração elevada: ${nextChartVib.toFixed(2)} mm/s`,
         time: timeParts.shortTime,
         severity: 'warning',
@@ -1252,16 +1307,8 @@ export class Dashboard {
   }
 
   private pushAlertIfDistinct(candidate: Omit<AlertItem, 'id' | 'acknowledged'>): void {
-    const latest = this.alerts()[0];
-    if (
-      latest &&
-      latest.equipment === candidate.equipment &&
-      latest.severity === candidate.severity &&
-      latest.time === candidate.time
-    ) {
-      return;
-    }
-
+    if (this.alerts().some(a => a.equipmentId === candidate.equipmentId &&
+      a.severity === candidate.severity && (!a.acknowledged || a.time === candidate.time))) return;
     const newAlert: AlertItem = {
       ...candidate,
       id: `al-${Date.now()}-${Math.round(Math.random() * 1000)}`,
@@ -1273,7 +1320,10 @@ export class Dashboard {
   // =========================================================================
   // INTERACTIVE UI HANDLERS
   // =========================================================================
-  protected selectNav(id: NavTabId): void {
+  protected selectNav(id: NavTabId, navigate = true): void {
+    const url = id === 'dashboard' ? '/' : '/' + id;
+    if (navigate && this.router.config.length && this.router.url !== url) void this.router.navigateByUrl(url);
+    if (typeof window !== 'undefined' && window.scrollY > 0) window.scrollTo(0, 0);
     if (id === 'equipamentos') {
       this.activeHealthFilter.set('all');
     }
@@ -1419,13 +1469,10 @@ export class Dashboard {
   }
 
   protected focusAssetFromSearch(asset: EquipmentAsset): void {
-    this.mobileMenu.set(false);
     this.detailTab.set('Visão geral');
-    this.feedback.set('');
     this.selectedAssetScope.set(asset.id);
-    this.searchQuery.set('');
     this.searchFocused.set(false);
-    this.activeNav.set('dashboard');
+    this.selectNav('dashboard');
     this.loadScopedSeriesForAsset(asset);
   }
 
@@ -1463,8 +1510,20 @@ export class Dashboard {
     this.isLiveStreaming.update((live) => !live);
   }
 
+  protected setLiveStreaming(live: boolean): void {
+    this.isLiveStreaming.set(live);
+  }
+
   protected setUpdateInterval(seconds: 1 | 2 | 4): void {
     this.updateIntervalSec.set(seconds);
+  }
+
+  protected setTempCriticalLimit(limit: number): void {
+    this.demoTempLimit.set(limit);
+  }
+
+  protected setVibCriticalLimit(limit: number): void {
+    this.demoVibLimit.set(limit);
   }
 
   protected onTempLimitInput(event: Event): void {
@@ -1482,7 +1541,7 @@ export class Dashboard {
   }
 
   protected onKpiClick(filterHealth: EquipmentHealth | 'all'): void {
-    if (filterHealth === 'anomaly') {
+    if (filterHealth === 'anomaly' && this.fleetSummary().anomaly) {
       this.openAnomalyDetails();
       return;
     }
@@ -1551,7 +1610,7 @@ export class Dashboard {
 
   protected toggleAnomalyMitigation(): void {
     if (!this.demoData()) return;
-    const targetAsset = this.primaryAnomalyAsset();
+    const targetAsset = this.inspectedAsset();
     const timeStr = this.formattedClock().shortTime;
 
     if (targetAsset.health === 'anomaly') {
@@ -1581,7 +1640,7 @@ export class Dashboard {
       // Simulate thermal anomaly test
       this.demoFleet.update((list) =>
         list.map((a) =>
-          a.id === 'eq-102' ? { ...a, health: 'anomaly', temperature: 92.1, vibration: 5.1 } : a,
+          a.id === targetAsset.id ? { ...a, health: 'anomaly', temperature: 92.1, vibration: 5.1 } : a,
         ),
       );
       this.demoAlerts.update((list) => [
@@ -1660,10 +1719,6 @@ export class Dashboard {
 
   protected inspectAlertEquipment(alert: AlertItem): void {
     this.acknowledgeAlert(alert.id);
-    if (alert.equipmentId === 'eq-102') {
-      this.openAnomalyDetails();
-      return;
-    }
     const found = this.fleetAssets().find((a) => a.id === alert.equipmentId);
     if (found) {
       this.focusAssetFromSearch(found);
@@ -1671,14 +1726,12 @@ export class Dashboard {
     }
   }
 
-  protected recordScheduledVisit(visit: MaintenanceVisit): void {
-    const visits = [...this.visits(), visit].sort((a, b) => a.date.localeCompare(b.date));
-    this.visits.set(visits);
-    try {
-      localStorage.setItem(visitsKey, JSON.stringify(visits));
-    } catch {
-      /* Session-only fallback */
-    }
+  protected updateVisit(visit: MaintenanceVisit): void {
+    const remaining = this.visits().filter(v => v.id !== visit.id);
+    if (visit.date) remaining.push({ ...visit, id: visit.id ?? crypto.randomUUID() });
+    this.visitStore.save(remaining.sort((a,b) => a.date.localeCompare(b.date)));
+    this.feedback.set(this.visitStore.warning() ||
+      (visit.date ? 'Manutenção agendada para ' + this.dateLabel(visit.date) + '.' : ''));
   }
 
   protected scheduleVisit(
@@ -1692,14 +1745,7 @@ export class Dashboard {
     const date = String(data.get('date'));
     if (date < this.today()) return;
     const visit = { assetId: this.activeAsset().id, date, task: String(data.get('task')) };
-    const visits = [...this.visits(), visit].sort((a, b) => a.date.localeCompare(b.date));
-    this.visits.set(visits);
-    try {
-      localStorage.setItem(visitsKey, JSON.stringify(visits));
-      this.feedback.set('Manutenção agendada para ' + this.dateLabel(date) + '.');
-    } catch {
-      this.feedback.set('Agendamento disponível apenas nesta sessão.');
-    }
+    this.updateVisit(visit);
     dialog.close();
   }
 

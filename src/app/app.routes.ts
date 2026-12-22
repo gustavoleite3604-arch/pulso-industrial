@@ -39,5 +39,23 @@ export const routes: Routes = [
     data: { tab: 'manutencao' },
     title: 'Pulso Industrial — Manutenção',
   },
+  {
+    path: 'relatorios',
+    component: Dashboard,
+    data: { tab: 'relatorios' },
+    title: 'Pulso Industrial — Relatórios',
+  },
+  {
+    path: 'integracoes',
+    component: Dashboard,
+    data: { tab: 'integracoes' },
+    title: 'Pulso Industrial — Integrações',
+  },
+  {
+    path: 'configuracoes',
+    component: Dashboard,
+    data: { tab: 'configuracoes' },
+    title: 'Pulso Industrial — Configurações',
+  },
   { path: '**', redirectTo: '' },
 ];

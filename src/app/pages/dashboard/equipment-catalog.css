@@ -695,3 +695,55 @@ form :is(input, select),
     width: 104%;
   }
 }
+
+@container (max-width: 350px) {
+  .sector span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sector svg {
+    flex: none;
+  }
+  .badge {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 540px) {
+  .advanced label, .advanced input {
+    width: 100%;
+    min-width: 0;
+  }
+  dialog {
+    padding: 16px;
+  }
+  dialog header {
+    flex-wrap: nowrap;
+  }
+  .status-row button {
+    flex: 1;
+    padding-inline: 2px;
+  }
+  .status-row svg {
+    flex: none;
+  }
+  .list .metric {
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  .list .metric svg {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .status-row button {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .identity {
+    padding-right: 43%;
+  }
+  h2 {
+    font-size: 16px;
+  }
+}

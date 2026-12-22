@@ -19,11 +19,23 @@ interface SensorAlert {
   source: SensorReading['source'];
 }
 
+export type AnalysisPeriod = '24h' | '7d' | '30d';
+export interface AnalysisSummary {
+  samples: number;
+  avgTemp: number | null;
+  avgVib: number | null;
+  peakTemp: number | null;
+  peakVib: number | null;
+  alerts: number;
+}
+
 export interface TelemetrySnapshot {
+  summary?: AnalysisSummary;
+  sampledAt?: number;
   mode: 'demo' | 'integrated';
   unitId: string;
   assetId: string;
-  range: TimeRangeKey;
+  range: TimeRangeKey | AnalysisPeriod;
   latest: SensorReading[];
   history: SensorReading[];
   alerts: SensorAlert[];

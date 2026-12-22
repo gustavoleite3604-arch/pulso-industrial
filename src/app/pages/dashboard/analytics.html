@@ -27,9 +27,9 @@
     <svg aria-hidden="true"><use href="/icons.svg#down" /></svg>
   </label>
 
-  <button type="button" class="export-btn" (click)="exportReport()">
+  <button type="button" class="export-btn" [disabled]="!canExport() || !charts()[0].points.length" (click)="exportReport()">
     <svg aria-hidden="true"><use href="/icons.svg#download" /></svg>
-    <span>Exportar relatório</span>
+    <span>{{canExport() ? 'Exportar relatório' : 'Entre para exportar'}}</span>
   </button>
 </header>
 
@@ -114,7 +114,7 @@
           @if (chart.lastPoint; as last) {
             <div
               class="plot"
-              (pointermove)="hoverChart($event, chart.key)"
+              (pointerdown)="hoverChart($event, chart.key)" (pointermove)="hoverChart($event, chart.key)"
               (pointerleave)="hover.set(null)"
             >
               <span class="axis-title">{{ chart.axisLabel }}</span>
@@ -127,7 +127,7 @@
               }
 
               @for (day of xLabels(); track $index) {
-                <div class="grid-v" [style.left.%]="($index * 100) / 6">
+                <div class="grid-v" [class.minor]="$odd" [style.left.%]="($index * 100) / 6">
                   <span>{{ day }}</span>
                 </div>
               }

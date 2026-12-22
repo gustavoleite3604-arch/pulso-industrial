@@ -156,6 +156,11 @@ input::placeholder {
 .password input {
   padding-right: 5.3em;
 }
+#password-hint {
+  font-size: 0.88em;
+  margin-top: -0.7em;
+  color: #37445b;
+}
 .password button {
   position: absolute;
   inset: 0 0.55em 0 auto;
@@ -342,11 +347,23 @@ code {
   outline: 3px solid #2673aa;
   outline-offset: 2px;
 }
-@media (min-width: 961px) and (max-aspect-ratio: 3/2) {
+@media (min-width: 961px) {
+  .overview::before {
+    content: '';
+    position: absolute;
+    inset: -32px;
+    background: url('/images/account-industrial.jpg') center / cover;
+    filter: blur(22px) brightness(0.55);
+  }
   .overview img {
+    width: 100%;
     height: auto;
+    max-height: 100%;
     top: 50%;
     transform: translateY(-50%);
+    object-fit: contain;
+    object-position: center;
+    mask-image: linear-gradient(transparent, #000 9%, #000 92%, transparent);
   }
 }
 @media (max-width: 960px) {
@@ -356,10 +373,10 @@ code {
     padding-bottom: 1em;
   }
   .overview {
-    height: clamp(190px, 48vw, 330px);
+    height: min(45vw, 330px);
   }
   .overview img {
-    object-position: center 16%;
+    object-position: center 5%;
   }
   .card-area {
     position: relative;
@@ -381,6 +398,10 @@ code {
   .back {
     top: 14px;
     left: 16px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: #071e38bf;
+    font-size: 0.88rem;
   }
   .options,
   .business {
@@ -388,3 +409,46 @@ code {
   }
 }
 
+.card-area, .secondary span, .business span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 961px) {
+  .card-area {
+    width: min(100%, 830px);
+    justify-self: center;
+    align-self: center;
+  }
+  .card {
+    padding-inline: clamp(26px, 4vw, 80px);
+  }
+  .brand {
+    font-size: min(2.48em, 3vw);
+  }
+}
+@media (max-width: 400px) {
+  .card {
+    padding: 20px 15px 24px;
+  }
+  .primary {
+    font-size: 1rem;
+    gap: 6px;
+    justify-content: center;
+    text-align: center;
+  }
+  .options {
+    row-gap: 12px;
+  }
+  .password button {
+    font-size: 0.87em;
+  }
+  .field.password input {
+    padding-right: 5em;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-height: 520px) and (max-width: 960px) {
+  .overview {
+    height: 82px;
+  }
+}

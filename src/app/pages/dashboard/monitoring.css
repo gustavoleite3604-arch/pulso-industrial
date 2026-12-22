@@ -623,6 +623,12 @@ th {
   }
 }
 @media (max-width: 365px) {
+  .history table {
+    font-size: 12px;
+  }
+  .history th {
+    padding-inline: 2px;
+  }
   .controls {
     flex-wrap: wrap;
   }
@@ -636,6 +642,14 @@ th {
     font-size: 14px;
   }
   .live {
-    display: none;
+    padding-inline: 4px;
+  }
+  .equipment select {
+    padding-left: 8px;
+    padding-right: 25px;
+    font-size: 13px;
+  }
+  .actions button {
+    flex-basis: 100%;
   }
 }

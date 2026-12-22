@@ -47,6 +47,26 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('closes the compact menu on Escape and when switching pages', async () => {
+    const page: HTMLElement = fixture.nativeElement;
+    const toggle = page.querySelector<HTMLButtonElement>('.menu-toggle')!;
+    const nav = page.querySelector<HTMLElement>('#dashboard-navigation')!;
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(nav.classList.contains('expanded')).toBe(true);
+    nav.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+
+    toggle.click();
+    fixture.detectChanges();
+    await openCatalog();
+    expect(nav.classList.contains('expanded')).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
   async function openCatalog(): Promise<HTMLElement> {
     const page: HTMLElement = fixture.nativeElement;
     page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[1].click();
@@ -273,6 +293,128 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     expect(fixture.nativeElement.querySelector('app-alerts')).toBeTruthy();
   });
 
+  async function openReports(): Promise<HTMLElement> {
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[6].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return page.querySelector<HTMLElement>('app-reports')!;
+  }
+
+  it('renders the reports library, paginates 12 reports, switches format preview and steps preview pages', async () => {
+    const panel = await openReports();
+    expect(panel.querySelector('h1')?.textContent).toContain('Relatórios');
+    expect(panel.querySelector('.pagination-summary')?.textContent).toContain('1–5 de 12');
+    const rows = panel.querySelectorAll<HTMLElement>('.report-row');
+    expect(rows).toHaveLength(5);
+    expect(panel.querySelector('.sheet-header h3')?.textContent).toContain('Desempenho semanal');
+    expect(panel.textContent).toContain('78,4 °C');
+    expect(panel.textContent).toContain('4,2 mm/s');
+    expect(panel.textContent).toContain('99,3%');
+    expect(panel.textContent).toContain('91,2 °C');
+    expect(panel.textContent).toContain('Alerta térmico no mancal · OS-0248');
+    expect(panel.querySelector('.sheet-pager')?.textContent).toContain('1 de 3');
+    expect(panel.querySelector('.download-cta')?.textContent).toContain('Baixar PDF');
+
+    // Select 2nd report (Histórico de alertas · XLSX) and verify CTA updates to Baixar XLSX
+    rows[1].click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.sheet-header h3')?.textContent).toContain('Histórico de alertas');
+    expect(panel.querySelector('.download-cta')?.textContent).toContain('Baixar XLSX');
+
+    // Step preview page to 2 de 3
+    panel.querySelector<HTMLButtonElement>('[aria-label="Próxima página da prévia"]')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.sheet-pager')?.textContent).toContain('2 de 3');
+    expect(panel.querySelector('.sheet-table')).toBeTruthy();
+
+    // Paginate library to page 2 -> 6–10 de 12
+    panel.querySelector<HTMLButtonElement>('[aria-label="Próxima página"]')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.pagination-summary')?.textContent).toContain('6–10 de 12');
+    expect(panel.querySelectorAll('.report-row')).toHaveLength(5);
+  });
+
+  async function openSettings(): Promise<HTMLElement> {
+    localStorage.removeItem('pulso-industrial.settings.v1');
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[8].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return page.querySelector<HTMLElement>('app-settings')!;
+  }
+
+  it('renders the 8-category settings screen, reverts draft edits on cancel and syncs saved preferences with the dashboard', async () => {
+    const panel = await openSettings();
+    expect(panel.querySelector('h1')?.textContent).toContain('Configurações');
+    const navItems = Array.from(panel.querySelectorAll('.settings-nav-item')).map((btn) =>
+      btn.textContent?.trim(),
+    );
+    expect(navItems).toEqual([
+      'Geral',
+      'Plantas e setores',
+      'Usuários e permissões',
+      'Monitoramento',
+      'Alertas e notificações',
+      'Aparência',
+      'Segurança',
+      'Registro de atividades',
+    ]);
+    expect(panel.querySelector('.settings-nav-item.active')?.textContent).toContain('Geral');
+    expect(panel.querySelector('.detail-head h2')?.textContent).toContain('Configurações gerais');
+    expect(panel.textContent).toContain('Defina as preferências da unidade monitorada.');
+    expect(panel.textContent).toContain('São Paulo (UTC−03:00)');
+    expect(panel.textContent).toContain('Português (Brasil)');
+    expect(panel.textContent).toContain('DD/MM/AAAA');
+    expect(panel.textContent).toContain('Unidades de medida');
+    expect(panel.textContent).toContain('Celsius (°C)');
+    expect(panel.textContent).toContain('Atualizar painel automaticamente');
+    expect(panel.textContent).toContain('Exibir novas leituras a cada 2 s.');
+
+    const autoRefreshSwitch = panel.querySelector<HTMLButtonElement>(
+      'button[role="switch"][aria-label="Atualizar painel automaticamente"]',
+    )!;
+    expect(autoRefreshSwitch.getAttribute('aria-checked')).toBe('true');
+
+    // Toggle off then click Cancelar -> reverts to true
+    autoRefreshSwitch.click();
+    fixture.detectChanges();
+    expect(autoRefreshSwitch.getAttribute('aria-checked')).toBe('false');
+
+    panel.querySelector<HTMLButtonElement>('.cancel-btn')!.click();
+    fixture.detectChanges();
+    expect(autoRefreshSwitch.getAttribute('aria-checked')).toBe('true');
+
+    // Change default unit + pause auto-refresh and click Salvar alterações
+    const unitSelect = panel.querySelector<HTMLSelectElement>(
+      'select[aria-label="Unidade padrão"]',
+    )!;
+    unitSelect.value = 'unit-cp2';
+    unitSelect.dispatchEvent(new Event('change'));
+    autoRefreshSwitch.click();
+    panel.querySelector<HTMLButtonElement>('.save-btn')!.click();
+    fixture.detectChanges();
+
+    expect(
+      (fixture.nativeElement.querySelector('select[aria-label="Unidade monitorada"]') as HTMLSelectElement)
+        .value,
+    ).toBe('unit-cp2');
+    expect(fixture.nativeElement.querySelector('.system-chip')?.textContent).toContain(
+      'Demonstração pausada',
+    );
+
+    // Search settings sidebar -> jumps to Segurança
+    const searchInput = panel.querySelector<HTMLInputElement>(
+      'input[aria-label="Buscar configuração"]',
+    )!;
+    searchInput.value = '2fa';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(panel.querySelector('.detail-head h2')?.textContent).toContain('Segurança');
+
+    localStorage.removeItem('pulso-industrial.settings.v1');
+  });
+
   it('uses the integrated readings and keeps the 3D viewer during a telemetry failure', async () => {
     fixture.destroy();
     mode = 'integrated';
@@ -326,7 +468,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     expect(el.textContent).toContain('Agendar manutenção');
   });
 
-  it('navigates via quick shortcut chips beneath the search bar', () => {
+  it('navigates via quick shortcut chips beneath the search bar', async () => {
     const el: HTMLElement = fixture.nativeElement;
     const chips = el.querySelectorAll('.shortcut-chip');
     (chips[1] as HTMLButtonElement).click();
@@ -335,7 +477,9 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
 
     (chips[3] as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(el.textContent).toContain('Relatórios & Exportação de Telemetria');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Biblioteca de relatórios');
   });
 
   it('opens the asset found by search and switches its chart to load', () => {

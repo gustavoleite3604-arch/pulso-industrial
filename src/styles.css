@@ -1,3 +1,7 @@
+section.panel[tabindex='-1'] {
+  scroll-margin-top: 12px;
+}
+
 :root {
   color-scheme: light;
   --bg-deep: #edf1f4;
@@ -45,6 +49,48 @@ select {
   font-family: inherit;
 }
 
+/* Keep dialogs usable with a short viewport or the on-screen keyboard open. */
+dialog {
+  max-width: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+dialog :is(input, select, textarea, label, fieldset) {
+  min-width: 0;
+  max-width: 100%;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+@media (any-pointer: coarse) {
+  button, a, select, summary, input {
+    touch-action: manipulation;
+  }
+  /* Avoid automatic zoom on focus in mobile browsers. */
+  body input:not([type='checkbox'], [type='radio'], [type='range']),
+  body dialog select,
+  body textarea {
+    font-size: max(16px, 1em);
+  }
+}
+@media (min-width: 1276px) and (min-height: 681px) {
+  html {
+    scroll-padding-top: 148px;
+  }
+}
+@media (max-width: 480px) {
+  dialog .dialog-actions {
+    flex-wrap: wrap;
+  }
+  dialog .dialog-actions button {
+    flex: 1 0 auto;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -61,4 +107,17 @@ select {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(94, 130, 178, 0.45);
+}
+
+.dashboard-shell.hide-grid :is(.grid-v, .grid-h, .horizontal, .vertical) {
+  border-color: transparent;
+}
+.dashboard-shell.hide-grid svg.plot line { stroke: transparent; }
+.dashboard-shell.dense .main-area { --gutter: 12px; }
+.dashboard-shell.dense .main-area > * { --gap: 8px; --top: 12px; }
+.dashboard-shell.dense :is(.panel, .asset-panel) { padding: 12px; }
+.dashboard-shell.dense :is(.report-row, .order-row, .settings-nav-item) { padding-block: 8px; }
+.dashboard-shell.strong-anomalies :is(.alert-item .critical, .badge.warning, .health-badge.warning) {
+  color: #982900;
+  border-color: #cc5800;
 }

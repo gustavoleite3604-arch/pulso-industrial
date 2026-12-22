@@ -95,7 +95,7 @@
             'alert-card ' + item.severity + (selectedAlert()?.id === item.id ? ' selected' : '')
           "
           [attr.aria-selected]="selectedAlert()?.id === item.id"
-          (click)="selectAlert(item.id)"
+          (click)="selectAlert(item.id, details)"
         >
           <span class="item-medallion" [class]="item.severity" aria-hidden="true">
             <svg><use [attr.href]="'/icons.svg#' + item.icon" /></svg>
@@ -125,7 +125,7 @@
     </div>
   </section>
 
-  <section class="detail-panel panel" aria-live="polite">
+  <section #details tabindex="-1" class="detail-panel panel" aria-live="polite">
     @if (selectedAlert(); as active) {
       <div class="detail-top">
         <span class="detail-pill" [class]="active.severity">
@@ -138,7 +138,7 @@
           </svg>
           <span>{{ active.severityLabel }}</span>
         </span>
-        <time class="detail-date">Hoje, {{ active.time }}</time>
+        <time class="detail-date">{{ active.raw.openedAt ? eventDate(active.raw.openedAt) : 'Hoje' }}, {{ active.time }}</time>
       </div>
 
       <h2 class="detail-title">{{ active.title }}</h2>
@@ -220,9 +220,9 @@
         <div class="empty-detail-chart">
           <p>
             {{
-              unavailable()
+              chartError() || (unavailable()
                 ? 'API de telemetria indisponível.'
-                : 'Sem curva recente disponível para esta ocorrência.'
+                : 'Sem curva recente disponível para esta ocorrência.')
             }}
           </p>
         </div>

@@ -259,6 +259,7 @@ export type AlertSeverity = 'critical' | 'warning' | 'info';
 export type AlertIconKind = 'alert-triangle' | 'pulse' | 'calendar' | 'battery';
 
 export interface AlertItem {
+  readonly openedAt?: number;
   readonly id: string;
   readonly equipmentId: string;
   readonly equipment: string;
