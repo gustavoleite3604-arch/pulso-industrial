@@ -191,6 +191,62 @@ export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
     });
   });
 
+  // Inspect raw samples on demand. The chart only keeps the last point of each bucket.
+  router.get('/review', (req, res) => {
+    if (mode !== 'integrated') return res.status(503).json({ error: 'Telemetria desabilitada.' });
+    const { unitId, assetId, range, until, before, filter = 'all' } = req.query;
+    const asset = devices.get(assetId);
+    const end = isoMillis(until);
+    const start = end - Number.parseInt(range, 10) * hour;
+    const cursor = before === undefined ? end + 1 : isoMillis(before);
+    if (
+      !units.has(unitId) ||
+      !asset ||
+      !['1h', '12h', '24h'].includes(range) ||
+      !['all', 'any', 'both'].includes(filter) ||
+      !inRange(end, 0, Date.now() + 60_000) ||
+      !inRange(cursor, start, end + 1)
+    )
+      return res.status(400).json({ error: 'Consulta de leituras inválida.' });
+
+    const db = database();
+    const scope = 'unitId=? AND assetId=? AND recordedAt BETWEEN ? AND ?';
+    const bounds = [unitId, assetId, start, end];
+    const limits = [asset.tempLimit, asset.vibLimit];
+    const counts = db
+      .prepare(
+        `
+      SELECT COUNT(*) AS "all", COUNT(*) FILTER (WHERE hot OR vibrating) AS "any",
+        COUNT(*) FILTER (WHERE hot AND vibrating) AS "both"
+      FROM (SELECT temperatureC > ? AS hot, vibrationMms > ? AS vibrating
+            FROM readings WHERE ${scope})
+    `,
+      )
+      .get(...limits, ...bounds);
+
+    const match =
+      filter === 'both'
+        ? 'AND temperatureC > ? AND vibrationMms > ?'
+        : filter === 'any'
+          ? 'AND (temperatureC > ? OR vibrationMms > ?)'
+          : '';
+    const readings = db
+      .prepare(
+        `
+      SELECT * FROM readings WHERE ${scope} AND recordedAt < ? ${match}
+      ORDER BY recordedAt DESC LIMIT 101
+    `,
+      )
+      .all(...bounds, cursor, ...(match ? limits : []));
+    const more = readings.length > 100;
+    if (more) readings.pop();
+    res.json({
+      counts,
+      readings,
+      nextBefore: more ? new Date(readings.at(-1).recordedAt).toISOString() : null,
+    });
+  });
+
   router.get('/snapshot', (req, res) => {
     const { unitId, assetId, range = '24h' } = req.query;
     if (!units.has(unitId) || !devices.has(assetId) || !['1h', '12h', '24h', '7d', '30d'].includes(range))

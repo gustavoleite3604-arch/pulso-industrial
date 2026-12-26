@@ -42,9 +42,80 @@ test('demo exposes its mode and blocks ingestion', async () => {
     const snapshot = await (await api.get('/snapshot')).json();
     assert.equal(snapshot.mode, 'demo');
     assert.deepEqual(snapshot.latest, []);
+    assert.equal((await api.get('/review')).status, 503);
     assert.equal((await api.send({})).status, 503);
   } finally {
     await api.stop();
+  }
+});
+
+test('review finds simultaneous breaches hidden by sampling and pages within one asset and unit', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pulso-review-'));
+  const api = await start(dir, 'integrated');
+  try {
+    const end = Date.now();
+    const iso = (offset) => new Date(end + offset).toISOString();
+    const query = { until: iso(0), range: '1h' };
+    const send = async (offset, temperatureC, vibrationMms, extra = {}) => {
+      const sample = {
+        unitId,
+        assetId,
+        recordedAt: iso(offset),
+        temperatureC,
+        vibrationMms,
+        ...extra,
+      };
+      assert.equal((await api.send(sample)).status, 201);
+    };
+    const review = async (params) => {
+      const result = await api.get('/review', { ...query, ...params });
+      assert.equal(result.status, 200);
+      return result.json();
+    };
+    assert.deepEqual((await review()).counts, { all: 0, any: 0, both: 0 });
+    await send(-3_600_001, 90, 7);
+    await send(-3_600_000, 85, 5.5);
+    await send(-1003, 90, 4);
+    await send(-1002, 75, 7);
+    await send(-1001, 91, 7, { source: 'simulator' });
+    await send(-1000, 75, 4);
+    await send(-1000, 92, 7, { unitId: 'unit-cp2' });
+    await send(-1000, 92, 7, { assetId: 'eq-003' });
+    await send(0, 85, 5.5);
+    await send(1, 89, 6);
+
+    const both = await review({ filter: 'both' });
+    assert.deepEqual(both.counts, { all: 6, any: 3, both: 1 });
+    assert.deepEqual(
+      both.readings.map((r) => r.recordedAt),
+      [end - 1001],
+    );
+    assert.equal(both.readings[0].source, 'simulator');
+    assert.equal(both.nextBefore, null);
+    assert.equal((await review({ filter: 'any' })).readings.length, 3);
+    assert.equal((await review({ range: '12h' })).counts.both, 2);
+
+    for (let offset = -200; offset < -100; offset++) await send(offset, 90, 7);
+    const first = await review({ filter: 'both' });
+    assert.equal(first.readings.length, 100);
+    assert.equal(first.nextBefore, iso(-200));
+    const second = await review({ filter: 'both', before: first.nextBefore });
+    assert.deepEqual(second.counts, first.counts);
+    assert.deepEqual(second.readings, both.readings);
+    assert.equal(second.nextBefore, null);
+    for (const bad of [
+      { range: '7d' },
+      { filter: 'other' },
+      { until: 'invalid' },
+      { before: iso(2) },
+      { unitId: 'unknown' },
+      { assetId: 'missing' },
+    ]) {
+      assert.equal((await api.get('/review', { ...query, ...bad })).status, 400);
+    }
+  } finally {
+    await api.stop();
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

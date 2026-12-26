@@ -43,9 +43,12 @@ Substitua a data do exemplo pelo instante de coleta. A API valida números entre
 | --- | --- |
 | `POST /api/telemetry/readings` | Retorna `201` ao gravar, `200` ao receber uma duplicata idêntica e `409` quando já há outra leitura do mesmo ativo e unidade naquele instante. Reutilize o mesmo corpo ao repetir uma tentativa. |
 | `GET /api/telemetry/history` | Recebe `unitId`, `assetId`, `from` inclusivo, `to` exclusivo e `limit` entre 1 e 1000. `from` e `to` usam ISO UTC. Passe `nextFrom` como `from` para avançar uma página. Preserve o `to` ao paginar um intervalo fixo. |
+| `GET /api/telemetry/review` | No modo integrado, recebe `unitId`, `assetId`, `range` (`1h`, `12h` ou `24h`), `until` (ISO UTC inclusivo) e `filter` (`all`, `any` ou `both`). Retorna contagens do período e até 100 leituras por página em ordem decrescente. Para consultar leituras anteriores, envie `nextBefore` em `before` até receber `null`, mantendo os demais parâmetros. |
 | `GET /api/telemetry/snapshot` | Recebe `unitId`, `assetId` e `range` de `1h`, `12h` ou `24h`. Fornece a leitura mais recente de cada ativo, até 120 amostras para o gráfico selecionado e os últimos 100 alertas, com os abertos primeiro. |
 
-As respostas usam milissegundos desde a época Unix para os instantes das medições e dos alertas. `nextFrom` usa ISO UTC ou `null`.
+As respostas usam milissegundos desde a época Unix para os instantes das medições e dos alertas. `nextFrom` e `nextBefore` usam ISO UTC ou `null`.
+
+Em **Monitoramento → Ver histórico**, escolha **Acima do limite** para localizar leituras com temperatura ou vibração acima do limite atual do equipamento. **Ambos acima** mostra somente as leituras em que os dois valores ultrapassaram seus limites no mesmo instante. Os totais contam leituras, não episódios de falha. A origem de cada leitura integrada aparece junto ao horário. O filtro considera todos os registros do intervalo, inclusive os que ficaram fora da amostragem do gráfico. Feche e reabra o histórico para atualizar o horário final. A demonstração usa apenas a série local.
 
 Ultrapassar o limite abre um episódio por unidade, ativo e métrica. Uma leitura nova no limite ou abaixo dele encerra o episódio. Leituras atrasadas enriquecem o histórico sem alterar o episódio atual. Marcar um alerta como lido vale para a sessão do painel. O episódio permanece no banco.
 

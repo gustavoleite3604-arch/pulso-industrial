@@ -14,11 +14,29 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
   let fixture: ComponentFixture<Dashboard>;
   let mode: 'demo' | 'integrated';
   let unavailable: boolean;
+  let reviewQueries: URLSearchParams[];
 
   beforeEach(async () => {
     mode = 'demo';
     unavailable = false;
+    reviewQueries = [];
     vi.stubGlobal('fetch', async (url: string) => {
+      if (url.startsWith('/api/telemetry/review?')) {
+        const query = new URLSearchParams(url.split('?')[1]);
+        reviewQueries.push(query);
+        if (unavailable) return new Response(null, { status: 503 });
+        const readings = [
+          { recordedAt: 3000, temperatureC: 85, vibrationMms: 5.5, source: 'sensor' },
+          { recordedAt: 2000, temperatureC: 86, vibrationMms: 5.5, source: 'sensor' },
+          { recordedAt: 1000, temperatureC: 90, vibrationMms: 6, source: 'simulator' },
+        ];
+        const index = ['all', 'any', 'both'].indexOf(query.get('filter')!);
+        return Response.json({
+          counts: { all: 3, any: 2, both: 1 },
+          readings: readings.slice(index),
+          nextBefore: null,
+        });
+      }
       if (!url.startsWith('/api/telemetry/snapshot?'))
         return Response.json({ user: null, google: false });
       if (unavailable) return new Response(null, { status: 503 });
@@ -124,6 +142,16 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     return page.querySelector<HTMLElement>('app-monitoring')!;
   }
 
+  function openHistory(panel: HTMLElement) {
+    const dialog = panel.querySelector<HTMLDialogElement>(
+      'dialog[aria-labelledby="monitor-history"]',
+    )!;
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    panel.querySelector<HTMLButtonElement>('footer .actions button')!.click();
+    fixture.detectChanges();
+    return dialog;
+  }
+
   it('shows two live curves and lets the operator pause, change range and select an asset', async () => {
     const panel = await openMonitoring();
     expect(panel.querySelector('app-pump-3d-viewer')).toBeTruthy();
@@ -132,13 +160,19 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     panel.querySelector<HTMLButtonElement>('.controls button')!.click();
     fixture.detectChanges();
     expect(panel.querySelector('.live')?.textContent).toContain('Pausado');
-    const hourCount = panel.querySelectorAll('tbody tr').length;
+    const history = openHistory(panel);
+    const hourCount = history.querySelectorAll('tbody tr').length;
+    expect(hourCount).toBeGreaterThan(0);
+    history.dispatchEvent(new Event('close'));
+    fixture.detectChanges();
     const period = panel.querySelector<HTMLSelectElement>('.period select')!;
     expect(period.value).toBe('1h');
     period.value = '12h';
     period.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(panel.querySelectorAll('tbody tr').length).toBeGreaterThan(hourCount);
+    expect(openHistory(panel).querySelectorAll('tbody tr').length).toBeGreaterThan(hourCount);
+    expect(reviewQueries).toHaveLength(0);
+    history.dispatchEvent(new Event('close'));
     const asset = panel.querySelector<HTMLSelectElement>('.equipment select')!;
     asset.value = 'eq-007';
     asset.dispatchEvent(new Event('change'));
@@ -155,12 +189,53 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     const panel = await openMonitoring();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(panel.querySelectorAll('tbody tr')).toHaveLength(1);
       expect(panel.querySelector('.chart strong')?.textContent).toContain('93,2 °C');
       expect(panel.querySelector('.blue strong')?.textContent).toContain('6,4 mm/s');
       expect(panel.querySelector('.stats strong')?.textContent).toBe('—');
       expect(panel.querySelector('.limit')?.textContent).toContain('85 °C');
     });
+  });
+
+  it('reviews raw readings on demand and keeps the same interval when filtering', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openMonitoring();
+    expect(reviewQueries).toHaveLength(0);
+    const dialog = openHistory(panel);
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(dialog.querySelectorAll('tr:first-child td.high')).toHaveLength(0);
+    const buttons = dialog.querySelectorAll<HTMLButtonElement>('.filters button');
+    buttons[1].click();
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('tbody tr')).toHaveLength(2);
+    buttons[2].click();
+    await fixture.whenStable();
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+    expect(dialog.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(dialog.querySelectorAll('td.high')).toHaveLength(2);
+    expect(dialog.querySelector('tbody')?.textContent).toContain('Simulador');
+    expect(reviewQueries.map((q) => q.get('filter'))).toEqual(['all', 'any', 'both']);
+    expect(new Set(reviewQueries.map((q) => q.get('until'))).size).toBe(1);
+    expect(reviewQueries[0].get('assetId')).toBe('eq-102');
+  });
+
+  it('allows retry after a review error instead of substituting demo data', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openMonitoring();
+    unavailable = true;
+    const dialog = openHistory(panel);
+    await fixture.whenStable();
+    expect(dialog.querySelector('tbody')).toBeNull();
+    unavailable = false;
+    dialog.querySelector<HTMLButtonElement>('[role=alert] button')!.click();
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('tbody tr')).toHaveLength(3);
   });
 
   async function openAnalytics(): Promise<HTMLElement> {

@@ -138,7 +138,7 @@
   </h2>
   <p>{{ status.detail }}</p>
   <div class="actions">
-    <button (click)="historyDialog.showModal()">
+    <button (click)="openReview(historyDialog)">
       <svg><use href="/icons.svg#history" /></svg>Ver histórico
     </button>
     <button class="primary" (click)="schedule.emit()">
@@ -149,41 +149,114 @@
 @if (feedback()) {
   <p class="feedback" role="status">{{ feedback() }}</p>
 }
-<dialog #historyDialog aria-labelledby="monitor-history">
+<dialog #historyDialog aria-labelledby="monitor-history" (close)="reviewTime.set(null)">
   <div class="twin-title">
-    <h2 id="monitor-history">Histórico · {{ asset().code }}</h2>
+    <h2 id="monitor-history">
+      <svg aria-hidden="true"><use href="/icons.svg#history" /></svg>Histórico · {{ asset().code }}
+    </h2>
     <button (click)="historyDialog.close()" aria-label="Fechar histórico">
       <svg><use href="/icons.svg#close" /></svg>
     </button>
   </div>
-  <p>
-    {{ demo() ? 'Modo demonstrativo' : 'Telemetria integrada' }} · Amostras do gráfico em horário de
-    Brasília
-  </p>
-  <div class="history">
-    <table>
-      <thead>
-        <tr>
-          <th>Data e hora</th>
-          <th>Temperatura</th>
-          <th>Vibração RMS</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of historyRows(); track row.recordedAt) {
-          <tr>
-            <td>{{ dateTime.format(row.recordedAt) }}</td>
-            <td [class.high]="row.temperatureC > tempLimit()">{{ format(row.temperatureC) }} °C</td>
-            <td [class.high]="row.vibrationMms > vibLimit()">
-              {{ format(row.vibrationMms, 2) }} mm/s
-            </td>
-          </tr>
-        } @empty {
-          <tr>
-            <td colspan="3">Sem leituras no período selecionado.</td>
-          </tr>
+  @if (reviewTime(); as until) {
+    @let page = review();
+    @let temp = charts()[0];
+    @let vib = charts()[1];
+    <p class="context">
+      {{ demo() ? 'Demonstração' : 'Telemetria integrada' }} · {{ range() }} até
+      {{ dateTime.format(until) }} (Brasília)
+    </p>
+    <div role="group" aria-label="Filtrar leituras por limite" class="filters">
+      @for (option of filters; track option.key) {
+        <button
+          type="button"
+          [attr.aria-pressed]="filter() === option.key"
+          (click)="selectFilter(option.key)"
+          [attr.title]="option.description"
+        >
+          {{ option.label }}
+          <strong>{{ page ? page.counts[option.key].toLocaleString('pt-BR') : '—' }}</strong>
+        </button>
+      }
+    </div>
+    <div class="limits">
+      <span>Limites atuais</span>
+      <span
+        ><svg aria-hidden="true"><use href="/icons.svg#thermometer" /></svg> &gt; {{ temp.limit }}
+        {{ temp.unit }}</span
+      >
+      <span
+        ><svg aria-hidden="true"><use href="/icons.svg#pulse" /></svg> &gt; {{ vib.limit }}
+        {{ vib.unit }}</span
+      >
+    </div>
+    @if (reviewRequest.error()) {
+      <div class="message" role="alert">
+        Não foi possível consultar as leituras.
+        <button (click)="reviewRequest.reload()">Tentar novamente</button>
+      </div>
+    } @else if (!page) {
+      <p class="message" role="status">Consultando leituras…</p>
+    } @else if (!page.readings.length) {
+      <p class="message" role="status">
+        @if (!page.counts.all) {
+          Sem leituras no período selecionado.
+        } @else if (filter() === 'both') {
+          Nenhuma leitura ultrapassou os dois limites ao mesmo tempo.
+        } @else {
+          Nenhuma leitura acima dos limites.
         }
-      </tbody>
-    </table>
-  </div>
+      </p>
+    } @else {
+      <div
+        class="history"
+        role="region"
+        aria-label="Leituras em ordem da mais recente para a mais antiga"
+        tabindex="0"
+      >
+        <table aria-label="Histórico de temperatura e vibração">
+          <thead>
+            <tr>
+              <th scope="col">Data e hora</th>
+              <th scope="col">Temperatura</th>
+              <th scope="col">Vibração RMS</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of page.readings; track row.recordedAt) {
+              <tr>
+                <td>
+                  {{ (row.source ? sensorTime : dateTime).format(row.recordedAt) }}
+                  @if (row.source) {
+                    <small>{{ row.source === 'simulator' ? 'Simulador' : 'Sensor' }}</small>
+                  }
+                </td>
+                <td [class.high]="row.temperatureC > tempLimit()">
+                  @if (row.temperatureC > tempLimit()) {
+                    <span role="img" aria-label="Acima do limite">↑</span>
+                  }
+                  {{ temp.format(row.temperatureC, 2) }} {{ temp.unit }}
+                </td>
+                <td [class.high]="row.vibrationMms > vibLimit()">
+                  @if (row.vibrationMms > vibLimit()) {
+                    <span role="img" aria-label="Acima do limite">↑</span>
+                  }
+                  {{ vib.format(row.vibrationMms, 2) }} {{ vib.unit }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    @if (cursors().length || page?.nextBefore) {
+      <div class="pages">
+        <button [disabled]="!cursors().length" (click)="changePage(null)">Mais recentes</button>
+        <span role="status">Pág. {{ cursors().length + 1 }}</span>
+        <button [disabled]="!page?.nextBefore" (click)="changePage(page?.nextBefore ?? null)">
+          Mais antigas
+        </button>
+      </div>
+    }
+  }
 </dialog>

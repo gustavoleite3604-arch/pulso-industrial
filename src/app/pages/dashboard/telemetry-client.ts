@@ -8,6 +8,25 @@ export interface SensorReading {
   source: 'sensor' | 'simulator';
 }
 
+export type ReviewFilter = 'all' | 'any' | 'both';
+export interface ReadingReview {
+  counts: Record<ReviewFilter, number>;
+  readings: SensorReading[];
+  nextBefore: string | null;
+}
+
+export async function fetchReadingReview(
+  query: string,
+  signal: AbortSignal,
+): Promise<ReadingReview> {
+  const response = await fetch('/api/telemetry/review?' + query, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Histórico indisponível');
+  return response.json();
+}
+
 interface SensorAlert {
   id: number;
   assetId: string;

@@ -1,11 +1,22 @@
 import type { SystemPreferences } from './preferences';
-import { Component, computed, input, linkedSignal, model, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  linkedSignal,
+  model,
+  output,
+  resource,
+  signal,
+} from '@angular/core';
 import type { EquipmentAsset, TimeRangeKey } from './dashboard.models';
-import type { SensorReading } from './telemetry-client';
+import { fetchReadingReview, type ReviewFilter, type SensorReading } from './telemetry-client';
 import type { PumpLiveTelemetryInput } from './pump-3d-viewer/pump-3d-viewer.models';
 import { Pump3dViewer } from './pump-3d-viewer/pump-3d-viewer';
 
-type Reading = Pick<SensorReading, 'recordedAt' | 'temperatureC' | 'vibrationMms'>;
+type Reading = Pick<SensorReading, 'recordedAt' | 'temperatureC' | 'vibrationMms'> & {
+  source?: SensorReading['source'];
+};
 const hour = 3600000;
 const timeFormat = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
@@ -44,9 +55,10 @@ function chartView(
   const kelvin = preferences.tempUnit.startsWith('Kelvin');
   const inches = preferences.vibUnit === 'in/s';
   const unit = temperature ? (fahrenheit ? '°F' : kelvin ? 'K' : '°C') : preferences.vibUnit;
-  const format = (value:number, digits = 1) => temperature
-    ? number(fahrenheit ? value * 1.8 + 32 : kelvin ? value + 273.15 : value, kelvin ? 2 : digits)
-    : number(inches ? value / 25.4 : value, inches ? 3 : digits);
+  const format = (value: number, digits = 1) =>
+    temperature
+      ? number(fahrenheit ? value * 1.8 + 32 : kelvin ? value + 273.15 : value, kelvin ? 2 : digits)
+      : number(inches ? value / 25.4 : value, inches ? 3 : digits);
   const values = rows.map((r) => r[key]);
   const low = Math.min(limit, ...values);
   const high = Math.max(limit, ...values);
@@ -78,6 +90,7 @@ function chartView(
     key,
     label: temperature ? 'Temperatura' : 'Vibração RMS',
     unit,
+    format,
     icon: temperature ? 'thermometer' : 'pulse',
     value: format(current),
     limit: format(limit, !fahrenheit && Number.isInteger(limit) ? 0 : 1),
@@ -114,14 +127,18 @@ export class Monitoring {
   readonly choose = output<Event>();
   readonly pause = output<void>();
   readonly schedule = output<void>();
-  protected readonly format = number;
-  protected readonly dateTime = new Intl.DateTimeFormat('pt-BR', {
+  private readonly historyFormat: Intl.DateTimeFormatOptions = {
     timeZone: 'America/Sao_Paulo',
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+  };
+  protected readonly dateTime = new Intl.DateTimeFormat('pt-BR', this.historyFormat);
+  protected readonly sensorTime = new Intl.DateTimeFormat('pt-BR', {
+    ...this.historyFormat,
+    fractionalSecondDigits: 3,
   });
   protected readonly ranges = [
     { value: '1h', label: 'Última hora' },
@@ -258,7 +275,82 @@ export class Monitoring {
       ? this.demoHistory().filter((row) => row.recordedAt > this.start() - 60000)
       : this.history(),
   );
-  protected readonly historyRows = computed(() => [...this.rows()].reverse());
+  protected readonly filters = [
+    { key: 'all', label: 'Todas', description: 'Todas as leituras' },
+    {
+      key: 'any',
+      label: 'Acima do limite',
+      description: 'Temperatura ou vibração acima do limite, incluindo ambas',
+    },
+    {
+      key: 'both',
+      label: 'Ambos acima',
+      description: 'Temperatura e vibração acima dos limites na mesma leitura',
+    },
+  ] as const;
+  protected readonly filter = signal<ReviewFilter>('all');
+  protected readonly cursors = signal<string[]>([]);
+  protected readonly reviewTime = signal<number | null>(null);
+  private readonly demoReview = signal<Reading[]>([]);
+
+  protected openReview(dialog: HTMLDialogElement): void {
+    this.selectFilter('all');
+    // Keep a fixed interval while the operator compares filters and pages.
+    this.reviewTime.set(this.sampleTime());
+    this.demoReview.set(
+      this.demo()
+        ? this.rows()
+            .filter((row) => row.recordedAt >= this.start())
+            .reverse()
+        : [],
+    );
+    dialog.showModal();
+  }
+
+  protected selectFilter(filter: ReviewFilter): void {
+    this.filter.set(filter);
+    this.cursors.set([]);
+  }
+
+  protected changePage(before: string | null): void {
+    this.cursors.update((pages) => (before ? [...pages, before] : pages.slice(0, -1)));
+  }
+
+  // Live snapshots replace the asset object even when the requested interval is unchanged.
+  private readonly reviewQuery = computed(() => {
+    const end = this.reviewTime();
+    if (end === null || this.demo()) return undefined;
+    const query = new URLSearchParams({
+      unitId: this.unitId(),
+      assetId: this.asset().id,
+      range: this.range(),
+      until: new Date(end).toISOString(),
+      filter: this.filter(),
+    });
+    const before = this.cursors().at(-1);
+    if (before) query.set('before', before);
+    return query.toString();
+  });
+  protected readonly reviewRequest = resource({
+    params: this.reviewQuery,
+    loader: ({ params, abortSignal }) => fetchReadingReview(params, abortSignal),
+  });
+
+  protected readonly review = computed(() => {
+    if (!this.demo()) return this.reviewRequest.hasValue() ? this.reviewRequest.value() : null;
+    const all = this.demoReview();
+    const any = all.filter(
+      (r) => r.temperatureC > this.tempLimit() || r.vibrationMms > this.vibLimit(),
+    );
+    const both = any.filter(
+      (r) => r.temperatureC > this.tempLimit() && r.vibrationMms > this.vibLimit(),
+    );
+    return {
+      counts: { all: all.length, any: any.length, both: both.length },
+      readings: { all, any, both }[this.filter()],
+      nextBefore: null,
+    };
+  });
   protected readonly timeLabels = computed(() =>
     Array.from({ length: 5 }, (_, i) => timeFormat.format(this.start() + (this.span() * i) / 4)),
   );
