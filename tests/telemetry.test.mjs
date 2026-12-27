@@ -49,6 +49,45 @@ test('demo exposes its mode and blocks ingestion', async () => {
   }
 });
 
+test('snapshot reports the two latest raw samples only if they share asset, unit and source', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pulso-cadence-'));
+  const api = await start(dir, 'integrated');
+  const now = Date.now();
+  const query = { range: '1h', cadence: '1' };
+  const snapshot = async (params = query) => (await api.get('/snapshot', params)).json();
+  const send = async (secondsAgo, source, extra = {}) => {
+    const result = await api.send({
+      unitId,
+      assetId,
+      source,
+      recordedAt: new Date(now - secondsAgo * 1000).toISOString(),
+      temperatureC: 75,
+      vibrationMms: 4,
+      ...extra,
+    });
+    assert.equal(result.status, 201);
+  };
+  try {
+    assert.equal((await snapshot()).observedIntervalMs, null);
+    await send(20, 'sensor');
+    await send(10, 'sensor', { unitId: 'unit-cp2' });
+    await send(10, 'sensor', { assetId: 'eq-003' });
+    assert.equal((await snapshot()).observedIntervalMs, null);
+    await send(18, 'sensor');
+    const pair = await snapshot();
+    assert.equal(pair.history.length, 1);
+    assert.equal(pair.observedIntervalMs, 2000);
+    assert.equal((await snapshot({ range: '12h' })).observedIntervalMs, undefined);
+    await send(14, 'simulator');
+    assert.equal((await snapshot()).observedIntervalMs, null);
+    await send(13, 'simulator');
+    assert.equal((await snapshot()).observedIntervalMs, 1000);
+  } finally {
+    await api.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('review finds simultaneous breaches hidden by sampling and pages within one asset and unit', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pulso-review-'));
   const api = await start(dir, 'integrated');

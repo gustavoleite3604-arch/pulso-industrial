@@ -49,7 +49,10 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
         source: 'simulator',
       };
       const samples = mode === 'integrated' ? [reading] : [];
-      return Response.json({ ...params, mode, latest: samples, history: samples, alerts: [] });
+      return Response.json({
+        ...params, mode, latest: samples, history: samples, alerts: [],
+        ...(params['cadence'] === '1' && mode === 'integrated' ? { observedIntervalMs: 1800000 } : {}),
+      });
     });
     await TestBed.configureTestingModule({
       imports: [Dashboard],
@@ -154,6 +157,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
 
   it('shows two live curves and lets the operator pause, change range and select an asset', async () => {
     const panel = await openMonitoring();
+    expect(panel.querySelector('.collection')).toBeNull();
     expect(panel.querySelector('app-pump-3d-viewer')).toBeTruthy();
     expect(panel.querySelectorAll('.curve')).toHaveLength(2);
     expect(panel.querySelector('footer')?.textContent).toContain('Temperatura do mancal');
@@ -193,6 +197,10 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
       expect(panel.querySelector('.blue strong')?.textContent).toContain('6,4 mm/s');
       expect(panel.querySelector('.stats strong')?.textContent).toBe('—');
       expect(panel.querySelector('.limit')?.textContent).toContain('85 °C');
+      const collection = panel.querySelector('.collection');
+      expect(collection?.textContent).toContain('Simulador externo');
+      expect(collection?.textContent).toContain('30 min 0 s');
+      expect(collection?.querySelector('time')?.dateTime).toMatch(/^\d{4}-/);
     });
   });
 

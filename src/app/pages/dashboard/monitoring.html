@@ -31,6 +31,40 @@
     </button>
   </div>
 </header>
+@if (collection(); as signal) {
+  <section class="collection" aria-labelledby="collection-title">
+    <div class="collection-heading">
+      <h2 id="collection-title">
+        <svg aria-hidden="true"><use href="/icons.svg#pulse" /></svg> Coleta do equipamento
+      </h2>
+      @if (signal.note) {
+        <span class="collection-note">{{ signal.note }}</span>
+      }
+    </div>
+    <dl>
+      <div>
+        <dt>Última coleta · Brasília</dt>
+        <dd>
+          @if (signal.clock) {
+            <time [attr.datetime]="signal.clock">{{ signal.time }}</time>
+            <span class="age">{{ signal.age }}</span>
+          } @else {
+            —
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Origem da última leitura</dt>
+        <dd>{{ signal.source }}</dd>
+      </div>
+      <div>
+        <dt>Último intervalo observado</dt>
+        <dd>{{ signal.interval }}</dd>
+        <dd class="collection-detail">Entre duas leituras da mesma origem</dd>
+      </div>
+    </dl>
+  </section>
+}
 <div class="workspace">
   <section class="twin panel">
     <div class="twin-title">

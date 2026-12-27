@@ -10,7 +10,12 @@ import {
   signal,
 } from '@angular/core';
 import type { EquipmentAsset, TimeRangeKey } from './dashboard.models';
-import { fetchReadingReview, type ReviewFilter, type SensorReading } from './telemetry-client';
+import {
+  fetchReadingReview,
+  TELEMETRY_STALE_MS,
+  type ReviewFilter,
+  type SensorReading,
+} from './telemetry-client';
 import type { PumpLiveTelemetryInput } from './pump-3d-viewer/pump-3d-viewer.models';
 import { Pump3dViewer } from './pump-3d-viewer/pump-3d-viewer';
 
@@ -25,6 +30,17 @@ const timeFormat = new Intl.DateTimeFormat('pt-BR', {
 });
 const number = (value: number, digits = 1) =>
   Number.isFinite(value) ? value.toFixed(digits).replace('.', ',') : '—';
+
+function duration(ms: number): string {
+  if (ms === 0) return '0 s';
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${Math.floor(ms / 1000)} s`;
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) return `${minutes} min ${Math.floor((ms % 60_000) / 1000)} s`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ${minutes % 60} min`;
+  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+}
 
 // A simulated warm-up followed by the actual demonstration samples, one per minute.
 function demoSeries(end: Reading, hot: boolean): Reading[] {
@@ -119,6 +135,9 @@ export class Monitoring {
   readonly live = input.required<boolean>();
   readonly unavailable = input.required<boolean>();
   readonly history = input.required<readonly SensorReading[]>();
+  readonly latestReading = input<SensorReading>();
+  readonly observedIntervalMs = input<number | null>();
+  readonly now = input.required<number>();
   readonly sampleTime = input.required<number>();
   readonly tempLimit = input.required<number>();
   readonly vibLimit = input.required<number>();
@@ -146,6 +165,33 @@ export class Monitoring {
     { value: '24h', label: 'Últimas 24 h' },
   ];
   protected readonly modelId = computed(() => this.asset().modelId ?? this.asset().id);
+  protected readonly collection = computed(() => {
+    if (this.demo()) return null;
+    const reading = this.latestReading();
+    const difference = reading ? this.now() - reading.recordedAt : 0;
+    const interval = this.observedIntervalMs();
+    const date = reading ? new Date(reading.recordedAt) : null;
+    return {
+      clock: date?.toISOString(),
+      time: date ? this.dateTime.format(date) : '—',
+      source: reading?.source === 'simulator' ? 'Simulador externo' : reading ? 'Sensor' : '—',
+      age: reading
+        ? difference < 0
+          ? `${duration(-difference)} à frente`
+          : `Há ${duration(Math.floor(difference / 1000) * 1000)}`
+        : '',
+      interval: interval == null ? '—' : duration(interval),
+      note: this.unavailable()
+        ? 'Consulta indisponível'
+        : !reading
+          ? 'Aguardando leituras'
+          : difference < 0
+            ? 'Horário adiantado'
+            : difference > TELEMETRY_STALE_MS
+              ? 'Leitura desatualizada'
+              : '',
+    };
+  });
   protected readonly pump = computed(() => ['eq-102', 'eq-003', 'eq-008'].includes(this.modelId()));
   protected readonly offline = computed(
     () => this.unavailable() || this.asset().health === 'offline',

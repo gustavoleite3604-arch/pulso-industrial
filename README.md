@@ -20,6 +20,8 @@ Use `npm.cmd run simulate:sensors -- --once` para enviar um lote. Configure `PUL
 
 O painel identifica a fonte da leitura e sinaliza falhas na API. Leituras com mais de 60 segundos deixam o ativo offline e continuam disponíveis no histórico. O modo integrado mantém as últimas leituras já recebidas em caso de falha na consulta.
 
+Em **Monitoramento**, o painel **Coleta do equipamento** mostra a origem e o horário da última amostra, sua idade e o tempo entre os dois registros mais recentes quando ambos vêm da mesma origem. O intervalo vem dos registros brutos do ativo da unidade selecionada, independentemente do período do gráfico. A API entrega esse intervalo em milissegundos no campo `observedIntervalMs` de `GET /api/telemetry/snapshot?cadence=1`. O valor é `null` se faltarem duas leituras consecutivas da mesma origem. A regra de 60 segundos é a configuração atual do protótipo. Ajuste a regra à cadência contratada antes de avaliar sensores com intervalos maiores em campo.
+
 ### Contrato para integração física
 
 O gateway deve converter temperatura para °C e vibração para mm/s, sincronizar o relógio em UTC e enviar cada leitura com um carimbo de coleta estável. Use os identificadores de ativo do [cadastro de equipamentos](src/telemetry/assets.json) e os IDs de unidade `unit-sp1`, `unit-cp2` ou `unit-rj3`.

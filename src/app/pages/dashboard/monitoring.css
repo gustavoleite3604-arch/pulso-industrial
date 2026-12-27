@@ -167,6 +167,73 @@ select {
 .inactive i {
   background: #76849b;
 }
+.collection {
+  margin-block-end: var(--gap);
+  padding: 0.85em 1.15em;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.collection-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45em 0.85em;
+  margin-bottom: 0.7em;
+}
+.collection-heading h2 {
+  font-size: 1em;
+}
+.collection-heading svg {
+  color: var(--info-text);
+}
+.collection-note {
+  padding: 0.2em 0.6em;
+  border-radius: 5px;
+  background: var(--warm-surface);
+  color: var(--warm-text);
+  font-size: 0.86em;
+  font-weight: 650;
+}
+.collection dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+  gap: 0.5em;
+  margin: 0;
+}
+.collection dt,
+.collection .collection-detail {
+  color: var(--text-secondary);
+  font-size: 0.86em;
+}
+.collection dd {
+  margin: 3px 0 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.collection .collection-detail {
+  font-weight: 400;
+}
+.collection .age {
+  display: inline-block;
+  margin-inline-start: 0.45em;
+  padding: 0.15em 0.45em;
+  border-radius: 5px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.84em;
+}
+@media (max-width: 580px) {
+  .collection dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 0.65em;
+  }
+  .collection dl > div:first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 0.55em;
+    border-bottom: 1px solid var(--line);
+  }
+}
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);

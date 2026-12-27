@@ -24,7 +24,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { fetchTelemetry, TelemetrySnapshot, AnalysisPeriod } from './telemetry-client';
+import {
+  fetchTelemetry, TELEMETRY_STALE_MS, TelemetrySnapshot, AnalysisPeriod,
+} from './telemetry-client';
 import {
   buildDonutChartView,
   buildSmoothWavePaths,
@@ -210,6 +212,7 @@ export class Dashboard {
   protected readonly analysisPeriod = signal<AnalysisPeriod>('7d');
   protected readonly monitorRange = signal<TimeRangeKey>('1h');
   protected readonly sampleTime = signal(Date.now());
+  private readonly snapshotReceivedAt = signal(0);
   protected readonly selectedRange = signal<TimeRangeKey>('24h');
   protected readonly selectedAssetScope = signal<string>('eq-102');
   protected readonly activeHealthFilter = signal<EquipmentHealth | 'all'>('all');
@@ -230,6 +233,9 @@ export class Dashboard {
     (this.demoData() ? this.demoVibLimit() : null) ?? this.activeAsset().vibLimit
   );
   protected readonly nowDate = signal<Date>(new Date());
+  protected readonly telemetryClock = computed(() =>
+    this.sampleTime() + Math.max(0, this.nowDate().getTime() - this.snapshotReceivedAt()),
+  );
   protected readonly secondsSinceLastSample = signal<number>(0);
 
   // Interactive Chart Hover Signals
@@ -312,7 +318,7 @@ export class Dashboard {
     const readings = this.latestReadings();
     return (catalog as EquipmentAsset[]).map((asset) => {
       const sample = readings.get(asset.id);
-      const stale = !sample || this.nowDate().getTime() - sample.recordedAt > 60_000;
+      const stale = !sample || this.telemetryClock() - sample.recordedAt > TELEMETRY_STALE_MS;
       const abnormal =
         sample && (sample.temperatureC > asset.tempLimit || sample.vibrationMms > asset.vibLimit);
       return {
@@ -501,6 +507,7 @@ export class Dashboard {
       assetId: this.activeAsset().id,
       range: this.activeNav() === 'monitoramento' ? this.monitorRange() : this.activeNav() === 'analises' ? this.analysisPeriod() : this.selectedRange(),
       ...(this.activeNav() === 'analises' ? { analysis: '1' } : {}),
+      ...(this.activeNav() === 'monitoramento' ? { cadence: '1' } : {}),
     }).toString(),
   );
   protected readonly sensorHistory = computed(() => {
@@ -511,6 +518,10 @@ export class Dashboard {
       : [];
   });
   protected readonly hasSensorHistory = computed(() => this.sensorHistory().length > 0);
+  protected readonly observedIntervalMs = computed(() => {
+    const snapshot = this.unitSnapshot();
+    return snapshot?.assetId === this.activeAsset().id ? snapshot.observedIntervalMs : undefined;
+  });
 
   constructor() {
     const navigation = this.route.data.subscribe(data => {
@@ -584,7 +595,9 @@ export class Dashboard {
         AbortSignal.any([pending.controller.signal, AbortSignal.timeout(5000)]),
       );
       if (this.pendingTelemetry !== pending || query !== this.telemetryQuery()) return;
-      this.sampleTime.set(snapshot.sampledAt ?? Date.now());
+      const receivedAt = Date.now();
+      this.snapshotReceivedAt.set(receivedAt);
+      this.sampleTime.set(snapshot.sampledAt ?? receivedAt);
       this.snapshot.set(snapshot);
       if (snapshot.mode === 'demo') {this.restoreEquipment(); this.loadScopedSeriesForAsset(this.activeAsset());}
       this.telemetryMode.set(snapshot.mode);

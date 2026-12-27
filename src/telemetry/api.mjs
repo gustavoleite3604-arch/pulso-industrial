@@ -295,9 +295,25 @@ export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
         (SELECT COUNT(*) FROM alerts WHERE unitId=? AND assetId=? AND openedAt BETWEEN ? AND ?) AS alerts
       FROM readings WHERE unitId=? AND assetId=? AND recordedAt BETWEEN ? AND ?
     `).get(unitId, assetId, start, end, unitId, assetId, start, end) : undefined;
+    const latestReadings = catalog.map(({ id }) => latest(unitId, id)).filter(Boolean);
+    let observedIntervalMs;
+    if (req.query.cadence === '1') {
+      const current = latestReadings.find((reading) => reading.assetId === assetId);
+      observedIntervalMs = null;
+      if (current) {
+        const previous = database()
+          .prepare(`SELECT recordedAt, source FROM readings
+            WHERE unitId=? AND assetId=? AND recordedAt<?
+            ORDER BY recordedAt DESC LIMIT 1`)
+          .get(unitId, assetId, current.recordedAt);
+        if (previous?.source === current.source) {
+          observedIntervalMs = current.recordedAt - previous.recordedAt;
+        }
+      }
+    }
     res.json({
-      ...context, summary, sampledAt: now,
-      latest: catalog.map(({ id }) => latest(unitId, id)).filter(Boolean),
+      ...context, summary, sampledAt: now, observedIntervalMs,
+      latest: latestReadings,
       history,
       alerts,
     });

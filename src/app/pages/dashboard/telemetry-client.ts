@@ -1,5 +1,7 @@
 import type { TimeRangeKey } from './dashboard.models';
 
+export const TELEMETRY_STALE_MS = 60_000;
+
 export interface SensorReading {
   assetId: string;
   recordedAt: number;
@@ -50,6 +52,7 @@ export interface AnalysisSummary {
 
 export interface TelemetrySnapshot {
   summary?: AnalysisSummary;
+  observedIntervalMs?: number | null;
   sampledAt?: number;
   mode: 'demo' | 'integrated';
   unitId: string;
