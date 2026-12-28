@@ -496,6 +496,7 @@
           [live]="isLiveStreaming()"
           [history]="sensorHistory()"
           [latestReading]="latestReadings().get(activeAsset().id)"
+          [sensorMaxAgeMs]="sensorMaxAgeMsByAsset()?.[activeAsset().id]"
           [observedIntervalMs]="observedIntervalMs()"
           [now]="telemetryClock()"
           [sampleTime]="sampleTime()"

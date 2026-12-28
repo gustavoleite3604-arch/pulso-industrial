@@ -12,7 +12,7 @@ import {
 import type { EquipmentAsset, TimeRangeKey } from './dashboard.models';
 import {
   fetchReadingReview,
-  TELEMETRY_STALE_MS,
+  readingMaxAgeMs,
   type ReviewFilter,
   type SensorReading,
 } from './telemetry-client';
@@ -136,6 +136,7 @@ export class Monitoring {
   readonly unavailable = input.required<boolean>();
   readonly history = input.required<readonly SensorReading[]>();
   readonly latestReading = input<SensorReading>();
+  readonly sensorMaxAgeMs = input<number>();
   readonly observedIntervalMs = input<number | null>();
   readonly now = input.required<number>();
   readonly sampleTime = input.required<number>();
@@ -170,6 +171,11 @@ export class Monitoring {
     const reading = this.latestReading();
     const difference = reading ? this.now() - reading.recordedAt : 0;
     const interval = this.observedIntervalMs();
+    const configured = this.sensorMaxAgeMs();
+    const maxAge = readingMaxAgeMs(configured, reading?.source);
+    let policy = 'Padrão do protótipo';
+    if (reading?.source === 'simulator') policy = 'Padrão do simulador';
+    else if (configured !== undefined) policy = 'Configurado para este sensor';
     const date = reading ? new Date(reading.recordedAt) : null;
     return {
       clock: date?.toISOString(),
@@ -181,13 +187,15 @@ export class Monitoring {
           : `Há ${duration(Math.floor(difference / 1000) * 1000)}`
         : '',
       interval: interval == null ? '—' : duration(interval),
+      maxAge: duration(maxAge),
+      policy,
       note: this.unavailable()
         ? 'Consulta indisponível'
         : !reading
           ? 'Aguardando leituras'
           : difference < 0
             ? 'Horário adiantado'
-            : difference > TELEMETRY_STALE_MS
+            : difference > maxAge
               ? 'Leitura desatualizada'
               : '',
     };

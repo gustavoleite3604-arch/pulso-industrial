@@ -14,8 +14,35 @@ const isoMillis = (value) =>
     : NaN;
 const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 
-export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
+function parseSensorMaxAge(raw) {
+  const byUnit = new Map();
+  if (raw === undefined) return byUnit;
+  const fail = () => {
+    throw new Error('PULSO_SENSOR_MAX_AGE_SECONDS inválido. Informe um JSON por unidade e ativo, em segundos inteiros positivos.');
+  };
+  const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    fail();
+  }
+  if (!isObject(parsed)) fail();
+  for (const [unitId, assets] of Object.entries(parsed)) {
+    if (!units.has(unitId) || !isObject(assets)) fail();
+    const limits = Object.entries(assets).map(([assetId, seconds]) => {
+      if (!devices.has(assetId) || !Number.isInteger(seconds) || seconds <= 0 ||
+          !Number.isSafeInteger(seconds * 1000)) fail();
+      return [assetId, seconds * 1000];
+    });
+    byUnit.set(unitId, Object.fromEntries(limits));
+  }
+  return byUnit;
+}
+
+export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxAgeSeconds } = {}) {
   if (mode !== 'demo' && mode !== 'integrated') throw new Error('PULSO_TELEMETRY_MODE inválido.');
+  const sensorMaxAges = mode === 'integrated' ? parseSensorMaxAge(sensorMaxAgeSeconds) : new Map();
   const router = express.Router();
   let db;
 
@@ -313,6 +340,7 @@ export function createTelemetryApi({ mode = 'demo', token, directory } = {}) {
     }
     res.json({
       ...context, summary, sampledAt: now, observedIntervalMs,
+      sensorMaxAgeMsByAsset: sensorMaxAges.get(unitId),
       latest: latestReadings,
       history,
       alerts,

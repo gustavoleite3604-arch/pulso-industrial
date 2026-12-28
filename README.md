@@ -18,9 +18,17 @@ Em outro terminal, configure `PULSO_SENSOR_TOKEN` com o mesmo valor do servidor 
 
 Use `npm.cmd run simulate:sensors -- --once` para enviar um lote. Configure `PULSO_SENSOR_URL` para outro endereço, `PULSO_SENSOR_INTERVAL_MS` para outro intervalo ou `PULSO_SENSOR_UNIT` para outra unidade. O endereço padrão é `http://localhost:4200`. Com o build SSR, a porta padrão é 4000 e a renderização SSR local pode ser habilitada com `NG_ALLOWED_HOSTS=localhost`.
 
-O painel identifica a fonte da leitura e sinaliza falhas na API. Leituras com mais de 60 segundos deixam o ativo offline e continuam disponíveis no histórico. O modo integrado mantém as últimas leituras já recebidas em caso de falha na consulta.
+O painel identifica a fonte da leitura e sinaliza falhas na API. Uma leitura é marcada como desatualizada quando sua idade ultrapassa o prazo configurado. Ela continua disponível no histórico. O modo integrado mantém as últimas leituras já recebidas em caso de falha na consulta.
 
-Em **Monitoramento**, o painel **Coleta do equipamento** mostra a origem e o horário da última amostra, sua idade e o tempo entre os dois registros mais recentes quando ambos vêm da mesma origem. O intervalo vem dos registros brutos do ativo da unidade selecionada, independentemente do período do gráfico. A API entrega esse intervalo em milissegundos no campo `observedIntervalMs` de `GET /api/telemetry/snapshot?cadence=1`. O valor é `null` se faltarem duas leituras consecutivas da mesma origem. A regra de 60 segundos é a configuração atual do protótipo. Ajuste a regra à cadência contratada antes de avaliar sensores com intervalos maiores em campo.
+Em **Monitoramento**, o painel **Coleta do equipamento** mostra a origem e o horário da última amostra, sua idade, o prazo antes do aviso e o tempo entre os dois registros mais recentes quando ambos vêm da mesma origem. O intervalo vem dos registros brutos do ativo da unidade selecionada, independentemente do período do gráfico. A API entrega esse intervalo em milissegundos no campo `observedIntervalMs` de `GET /api/telemetry/snapshot?cadence=1`. O valor é `null` se faltarem duas leituras consecutivas da mesma origem.
+
+No modo integrado, defina `PULSO_SENSOR_MAX_AGE_SECONDS` no ambiente do servidor e reinicie o processo para configurar o prazo por unidade e ativo. O valor é um objeto JSON com IDs do cadastro e prazos em segundos inteiros positivos. Exemplo ilustrativo de 35 minutos para um sensor com coleta programada a cada 30 minutos:
+
+```powershell
+$env:PULSO_SENSOR_MAX_AGE_SECONDS = '{"unit-sp1":{"eq-102":2100}}'
+```
+
+Ativos sem configuração e leituras do simulador usam o padrão de 60 segundos do protótipo. O prazo usa o instante de coleta. Escolha o valor considerando a frequência configurada no sensor e a latência esperada de transmissão. O snapshot integrado disponibiliza os prazos configurados da unidade solicitada em `sensorMaxAgeMsByAsset`, em milissegundos. Um JSON inválido no modo integrado é sinalizado na inicialização.
 
 ### Contrato para integração física
 

@@ -11,8 +11,8 @@ const unitId = 'unit-sp1';
 const assetId = 'eq-102';
 const token = 'test-token';
 
-async function start(directory, mode) {
-  const { router, close } = createTelemetryApi({ directory, mode, token });
+async function start(directory, mode, sensorMaxAgeSeconds) {
+  const { router, close } = createTelemetryApi({ directory, mode, token, sensorMaxAgeSeconds });
   const app = express();
   app.use(router);
   const server = app.listen(0, '127.0.0.1');
@@ -37,15 +37,42 @@ async function start(directory, mode) {
 }
 
 test('demo exposes its mode and blocks ingestion', async () => {
-  const api = await start(undefined, 'demo');
+  const api = await start(undefined, 'demo', '{"unit-sp1":{"eq-102":2100}}');
   try {
     const snapshot = await (await api.get('/snapshot')).json();
     assert.equal(snapshot.mode, 'demo');
     assert.deepEqual(snapshot.latest, []);
+    assert.equal(snapshot.sensorMaxAgeMsByAsset, undefined);
     assert.equal((await api.get('/review')).status, 503);
     assert.equal((await api.send({})).status, 503);
   } finally {
     await api.stop();
+  }
+});
+
+test('integrated snapshot exposes configured deadlines only for the requested unit', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pulso-deadlines-'));
+  const api = await start(dir, 'integrated', '{"unit-sp1":{"eq-102":2100,"eq-003":90},"unit-cp2":{"eq-102":15}}');
+  try {
+    const snapshot = async (query) => (await api.get('/snapshot', query)).json();
+    assert.deepEqual((await snapshot()).sensorMaxAgeMsByAsset, { 'eq-102': 2100000, 'eq-003': 90000 });
+    assert.deepEqual((await snapshot({ unitId: 'unit-cp2' })).sensorMaxAgeMsByAsset, { 'eq-102': 15000 });
+    assert.equal((await snapshot({ unitId: 'unit-rj3' })).sensorMaxAgeMsByAsset, undefined);
+  } finally {
+    await api.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('bad sensor deadlines fail configuration before accepting requests', () => {
+  for (const value of [
+    '', 'null', '[]', '{"other":{}}', '{"unit-sp1":null}', '{"unit-sp1":{"unknown":60}}',
+    ...['0', '-1', '2.5', '"60"', 'null', '1e20'].map((seconds) => `{"unit-sp1":{"eq-102":${seconds}}}`),
+  ]) {
+    assert.throws(
+      () => createTelemetryApi({ mode: 'integrated', sensorMaxAgeSeconds: value }),
+      /PULSO_SENSOR_MAX_AGE_SECONDS inválido/,
+    );
   }
 });
 

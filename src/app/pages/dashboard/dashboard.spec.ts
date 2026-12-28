@@ -14,11 +14,15 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
   let fixture: ComponentFixture<Dashboard>;
   let mode: 'demo' | 'integrated';
   let unavailable: boolean;
+  let recordedAgo: number;
+  let source: 'sensor' | 'simulator';
   let reviewQueries: URLSearchParams[];
 
   beforeEach(async () => {
     mode = 'demo';
     unavailable = false;
+    recordedAgo = 0;
+    source = 'simulator';
     reviewQueries = [];
     vi.stubGlobal('fetch', async (url: string) => {
       if (url.startsWith('/api/telemetry/review?')) {
@@ -43,14 +47,15 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
       const params = Object.fromEntries(new URLSearchParams(url.split('?')[1]));
       const reading = {
         assetId: 'eq-102',
-        recordedAt: Date.now(),
+        recordedAt: Date.now() - recordedAgo,
         temperatureC: 93.2,
         vibrationMms: 6.4,
-        source: 'simulator',
+        source,
       };
       const samples = mode === 'integrated' ? [reading] : [];
       return Response.json({
         ...params, mode, latest: samples, history: samples, alerts: [],
+        sensorMaxAgeMsByAsset: { 'eq-102': 2100000 },
         ...(params['cadence'] === '1' && mode === 'integrated' ? { observedIntervalMs: 1800000 } : {}),
       });
     });
@@ -199,9 +204,28 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
       expect(panel.querySelector('.limit')?.textContent).toContain('85 °C');
       const collection = panel.querySelector('.collection');
       expect(collection?.textContent).toContain('Simulador externo');
+      expect(collection?.querySelector('.collection-policy')?.textContent).toContain('Padrão do simulador');
       expect(collection?.textContent).toContain('30 min 0 s');
       expect(collection?.querySelector('time')?.dateTime).toMatch(/^\d{4}-/);
     });
+  });
+
+  it.each([
+    ['sensor', 31 * 60_000, 'Configurado para este sensor', false],
+    ['sensor', 36 * 60_000, 'Configurado para este sensor', true],
+    ['simulator', 61_000, 'Padrão do simulador', true],
+  ] as const)('uses the correct deadline for %s at %i ms', async (origin, age, label, stale) => {
+    fixture.destroy();
+    mode = 'integrated';
+    source = origin;
+    recordedAgo = age;
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openMonitoring();
+    expect(panel.querySelector('.collection-policy')?.textContent).toContain(label);
+    expect(panel.querySelector('.collection-note')?.textContent?.trim() ?? '')
+      .toBe(stale ? 'Leitura desatualizada' : '');
+    expect(panel.querySelector('header .badge')?.textContent?.trim()).toBe(stale ? 'Offline' : 'Com anomalia');
   });
 
   it('reviews raw readings on demand and keeps the same interval when filtering', async () => {

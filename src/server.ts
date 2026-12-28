@@ -18,6 +18,7 @@ app.use(
   createTelemetryApi({
     mode: process.env['PULSO_TELEMETRY_MODE'],
     token: process.env['PULSO_SENSOR_TOKEN'],
+    sensorMaxAgeSeconds: process.env['PULSO_SENSOR_MAX_AGE_SECONDS'],
   }).router,
 );
 const angularApp = new AngularNodeAppEngine();

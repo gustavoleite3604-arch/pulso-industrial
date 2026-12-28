@@ -25,7 +25,7 @@ import {
   untracked,
 } from '@angular/core';
 import {
-  fetchTelemetry, TELEMETRY_STALE_MS, TelemetrySnapshot, AnalysisPeriod,
+  fetchTelemetry, readingMaxAgeMs, TelemetrySnapshot, AnalysisPeriod,
 } from './telemetry-client';
 import {
   buildDonutChartView,
@@ -305,6 +305,7 @@ export class Dashboard {
   protected readonly latestReadings = computed(
     () => new Map(this.unitSnapshot()?.latest.map((reading) => [reading.assetId, reading])),
   );
+  protected readonly sensorMaxAgeMsByAsset = computed(() => this.unitSnapshot()?.sensorMaxAgeMsByAsset);
   protected readonly fleetAssets = computed<readonly EquipmentAsset[]>(() => {
     if (this.demoData()) {
       const temp = this.demoTempLimit(), vib = this.demoVibLimit();
@@ -316,9 +317,11 @@ export class Dashboard {
       });
     }
     const readings = this.latestReadings();
+    const maxAges = this.sensorMaxAgeMsByAsset();
     return (catalog as EquipmentAsset[]).map((asset) => {
       const sample = readings.get(asset.id);
-      const stale = !sample || this.telemetryClock() - sample.recordedAt > TELEMETRY_STALE_MS;
+      const stale = !sample ||
+        this.telemetryClock() - sample.recordedAt > readingMaxAgeMs(maxAges?.[asset.id], sample.source);
       const abnormal =
         sample && (sample.temperatureC > asset.tempLimit || sample.vibrationMms > asset.vibLimit);
       return {

@@ -62,6 +62,11 @@
         <dd>{{ signal.interval }}</dd>
         <dd class="collection-detail">Entre duas leituras da mesma origem</dd>
       </div>
+      <div class="collection-policy">
+        <dt>Prazo antes do aviso</dt>
+        <dd>{{ signal.maxAge }}</dd>
+        <dd class="collection-detail">{{ signal.policy }}</dd>
+      </div>
     </dl>
   </section>
 }

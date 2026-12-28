@@ -10,6 +10,10 @@ export interface SensorReading {
   source: 'sensor' | 'simulator';
 }
 
+export function readingMaxAgeMs(configured?: number, source?: SensorReading['source']): number {
+  return source === 'simulator' ? TELEMETRY_STALE_MS : configured ?? TELEMETRY_STALE_MS;
+}
+
 export type ReviewFilter = 'all' | 'any' | 'both';
 export interface ReadingReview {
   counts: Record<ReviewFilter, number>;
@@ -53,6 +57,7 @@ export interface AnalysisSummary {
 export interface TelemetrySnapshot {
   summary?: AnalysisSummary;
   observedIntervalMs?: number | null;
+  sensorMaxAgeMsByAsset?: Record<string, number>;
   sampledAt?: number;
   mode: 'demo' | 'integrated';
   unitId: string;
