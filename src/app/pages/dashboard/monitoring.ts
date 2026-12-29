@@ -177,9 +177,18 @@ export class Monitoring {
     if (reading?.source === 'simulator') policy = 'Padrão do simulador';
     else if (configured !== undefined) policy = 'Configurado para este sensor';
     const date = reading ? new Date(reading.recordedAt) : null;
+    const received = reading?.receivedAt == null ? null : new Date(reading.receivedAt);
+    let delivery = reading ? 'Horário de recebimento indisponível' : '';
+    if (reading && received) {
+      const elapsed = received.getTime() - reading.recordedAt;
+      delivery = elapsed < 0 ? 'Coleta à frente do recebimento' : `${duration(elapsed)} após a coleta`;
+    }
     return {
       clock: date?.toISOString(),
       time: date ? this.dateTime.format(date) : '—',
+      receivedClock: received?.toISOString(),
+      receivedTime: received ? this.dateTime.format(received) : '',
+      delivery,
       source: reading?.source === 'simulator' ? 'Simulador externo' : reading ? 'Sensor' : '—',
       age: reading
         ? difference < 0

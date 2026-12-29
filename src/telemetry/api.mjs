@@ -59,6 +59,7 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
         CREATE TABLE IF NOT EXISTS readings (
           unitId TEXT NOT NULL, assetId TEXT NOT NULL, recordedAt INTEGER NOT NULL,
           temperatureC REAL NOT NULL, vibrationMms REAL NOT NULL, source TEXT NOT NULL,
+          receivedAt INTEGER,
           PRIMARY KEY (unitId, assetId, recordedAt)
         ) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS alerts (
@@ -70,7 +71,15 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
           ON alerts(unitId, assetId, metric) WHERE closedAt IS NULL;
         CREATE INDEX IF NOT EXISTS alert_feed ON alerts(unitId, openedAt DESC, id DESC);
       `);
+      // Serialize the schema check and migration when multiple processes open an older database.
+      connection.exec('BEGIN IMMEDIATE');
+      const columns = connection.prepare('PRAGMA table_info(readings)').all();
+      if (!columns.some(({ name }) => name === 'receivedAt')) {
+        connection.exec('ALTER TABLE readings ADD COLUMN receivedAt INTEGER');
+      }
+      connection.exec('COMMIT');
     } catch (error) {
+      if (connection.isTransaction) connection.exec('ROLLBACK');
       connection.close();
       throw error;
     }
@@ -104,6 +113,7 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
     },
     express.json({ limit: '4kb' }),
     (req, res) => {
+      const receivedAt = Date.now();
       const {
         unitId,
         assetId,
@@ -117,7 +127,7 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
       if (
         !units.has(unitId) ||
         !asset ||
-        !inRange(timestamp, 0, Date.now() + 60_000) ||
+        !inRange(timestamp, 0, receivedAt + 60_000) ||
         !inRange(temperatureC, -50, 500) ||
         !inRange(vibrationMms, 0, 200) ||
         !['sensor', 'simulator'].includes(source)
@@ -146,8 +156,10 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
         }
 
         connection
-          .prepare('INSERT INTO readings VALUES (?,?,?,?,?,?)')
-          .run(unitId, assetId, timestamp, temperatureC, vibrationMms, source);
+          .prepare(`INSERT INTO readings
+            (unitId, assetId, recordedAt, temperatureC, vibrationMms, source, receivedAt)
+            VALUES (?,?,?,?,?,?,?)`)
+          .run(unitId, assetId, timestamp, temperatureC, vibrationMms, source, receivedAt);
 
         // Backfill populates history without changing the current alert state.
         if (!previous || timestamp > previous.recordedAt) {

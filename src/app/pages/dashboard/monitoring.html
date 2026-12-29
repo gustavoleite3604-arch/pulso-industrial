@@ -54,6 +54,19 @@
         </dd>
       </div>
       <div>
+        <dt>Recebimento na API</dt>
+        <dd>
+          @if (signal.receivedClock) {
+            <time [attr.datetime]="signal.receivedClock">{{ signal.receivedTime }}</time>
+          } @else {
+            —
+          }
+        </dd>
+        @if (signal.delivery) {
+          <dd class="collection-detail collection-delivery">{{ signal.delivery }}</dd>
+        }
+      </div>
+      <div>
         <dt>Origem da última leitura</dt>
         <dd>{{ signal.source }}</dd>
       </div>

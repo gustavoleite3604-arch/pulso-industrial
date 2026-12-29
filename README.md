@@ -34,6 +34,8 @@ Ativos sem configuração e leituras do simulador usam o padrão de 60 segundos 
 
 O gateway deve converter temperatura para °C e vibração para mm/s, sincronizar o relógio em UTC e enviar cada leitura com um carimbo de coleta estável. Use os identificadores de ativo do [cadastro de equipamentos](src/telemetry/assets.json) e os IDs de unidade `unit-sp1`, `unit-cp2` ou `unit-rj3`.
 
+**Monitoramento → Coleta do equipamento** também mostra quando a API recebeu a última amostra e quanto tempo passou desde a coleta. A API registra `receivedAt` na primeira ingestão aceita e preserva o valor em reenvios. O campo aparece nas respostas que incluem leituras e usa milissegundos desde a época Unix, como `recordedAt`. O banco existente ganha a coluna automaticamente e os registros antigos ficam com `receivedAt: null`. Quando o relógio da origem está à frente do recebimento, o painel indica a divergência de horários. A diferença entre os carimbos inclui o tempo de espera no gateway e possíveis diferenças entre relógios. O prazo de atualização continua baseado no instante da coleta.
+
 Envie `POST /api/telemetry/readings` com `Content-Type: application/json` e `Authorization: Bearer <token>`.
 
 ```json

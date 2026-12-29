@@ -15,6 +15,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
   let mode: 'demo' | 'integrated';
   let unavailable: boolean;
   let recordedAgo: number;
+  let receiptOffset: number | null;
   let source: 'sensor' | 'simulator';
   let reviewQueries: URLSearchParams[];
 
@@ -22,6 +23,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     mode = 'demo';
     unavailable = false;
     recordedAgo = 0;
+    receiptOffset = null;
     source = 'simulator';
     reviewQueries = [];
     vi.stubGlobal('fetch', async (url: string) => {
@@ -45,9 +47,11 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
         return Response.json({ user: null, google: false });
       if (unavailable) return new Response(null, { status: 503 });
       const params = Object.fromEntries(new URLSearchParams(url.split('?')[1]));
+      const recordedAt = Date.now() - recordedAgo;
       const reading = {
         assetId: 'eq-102',
-        recordedAt: Date.now() - recordedAgo,
+        recordedAt,
+        receivedAt: receiptOffset === null ? null : recordedAt + receiptOffset,
         temperatureC: 93.2,
         vibrationMms: 6.4,
         source,
@@ -69,6 +73,26 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     await fixture.whenStable();
     const inspector = fixture.nativeElement.querySelector('dialog.modal-card') as HTMLDialogElement;
     inspector.showModal = () => inspector.setAttribute('open', '');
+  });
+
+  it.each([
+    [12_000, '12 s após a coleta'],
+    [-900, 'Coleta à frente do recebimento'],
+    [null, 'Horário de recebimento indisponível'],
+  ] as const)('shows the receipt status for an offset of %s', async (offset, label) => {
+    fixture.destroy();
+    mode = 'integrated';
+    recordedAgo = 20_000;
+    receiptOffset = offset;
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openMonitoring();
+    expect(panel.querySelector('.collection-delivery')?.textContent?.trim()).toBe(label);
+    const times = Array.from(panel.querySelectorAll<HTMLTimeElement>('.collection time'));
+    expect(times).toHaveLength(offset === null ? 1 : 2);
+    if (offset !== null) {
+      expect(Date.parse(times[1].dateTime) - Date.parse(times[0].dateTime)).toBe(offset);
+    }
   });
 
   afterEach(() => vi.unstubAllGlobals());

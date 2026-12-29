@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { mkdtemp, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import express from 'express';
 import { createTelemetryApi } from '../src/telemetry/api.mjs';
@@ -47,6 +48,50 @@ test('demo exposes its mode and blocks ingestion', async () => {
     assert.equal((await api.send({})).status, 503);
   } finally {
     await api.stop();
+  }
+});
+
+test('migrates existing readings and keeps the first server receipt across retries and restarts', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pulso-receipt-'));
+  const old = new DatabaseSync(join(dir, 'telemetry.sqlite'));
+  old.exec(`
+    CREATE TABLE readings (
+      unitId TEXT NOT NULL, assetId TEXT NOT NULL, recordedAt INTEGER NOT NULL,
+      temperatureC REAL NOT NULL, vibrationMms REAL NOT NULL, source TEXT NOT NULL,
+      PRIMARY KEY (unitId, assetId, recordedAt)
+    ) WITHOUT ROWID
+  `);
+  const now = Date.now();
+  const legacyTimestamp = now - 120_000;
+  old.prepare('INSERT INTO readings VALUES (?, ?, ?, ?, ?, ?)').run(
+    unitId, assetId, legacyTimestamp, 74, 4, 'sensor',
+  );
+  old.close();
+
+  let api = await start(dir, 'integrated');
+  try {
+    const snapshot = async () => (await api.get('/snapshot')).json();
+    assert.equal((await snapshot()).latest[0].receivedAt, null);
+    const posted = {
+      unitId, assetId, recordedAt: new Date(now - 30_000).toISOString(),
+      temperatureC: 75, vibrationMms: 4, source: 'sensor', receivedAt: 1,
+    };
+    assert.equal((await api.send(posted)).status, 201);
+    const accepted = (await snapshot()).latest[0];
+    assert(accepted.receivedAt >= now && accepted.receivedAt <= Date.now());
+    assert(accepted.receivedAt - accepted.recordedAt >= 30_000);
+    // A retry with a different client-supplied receipt must preserve the server value.
+    assert.equal((await api.send({ ...posted, receivedAt: 2 })).status, 200);
+    assert.equal((await snapshot()).latest[0].receivedAt, accepted.receivedAt);
+    const history = await (await api.get('/history')).json();
+    assert.deepEqual(history.readings.map((row) => row.receivedAt), [null, accepted.receivedAt]);
+
+    await api.stop();
+    api = await start(dir, 'integrated');
+    assert.equal((await snapshot()).latest[0].receivedAt, accepted.receivedAt);
+  } finally {
+    await api.stop();
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

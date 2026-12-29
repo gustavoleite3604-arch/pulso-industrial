@@ -5,6 +5,7 @@ export const TELEMETRY_STALE_MS = 60_000;
 export interface SensorReading {
   assetId: string;
   recordedAt: number;
+  receivedAt?: number | null;
   temperatureC: number;
   vibrationMms: number;
   source: 'sensor' | 'simulator';
