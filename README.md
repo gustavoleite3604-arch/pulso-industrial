@@ -30,6 +30,8 @@ $env:PULSO_SENSOR_MAX_AGE_SECONDS = '{"unit-sp1":{"eq-102":2100}}'
 
 Ativos sem configuração e leituras do simulador usam o padrão de 60 segundos do protótipo. O prazo usa o instante de coleta. Escolha o valor considerando a frequência configurada no sensor e a latência esperada de transmissão. O snapshot integrado disponibiliza os prazos configurados da unidade solicitada em `sensorMaxAgeMsByAsset`, em milissegundos. Um JSON inválido no modo integrado é sinalizado na inicialização.
 
+No **Monitoramento**, uma faixa hachurada marca um intervalo entre coletas que ultrapassa o prazo da leitura anterior. A curva é interrompida nesse trecho, sem estimar valores intermediários. O snapshot integrado com `cadence=1` inclui `chartGaps` nos períodos de 1 h, 12 h e 24 h, com os horários `from` e `to` em milissegundos. A API procura lacunas nos registros brutos entre os pontos exibidos e usa a maior lacuna de cada bloco quando a resolução do gráfico reúne várias no mesmo bloco. Leituras atrasadas podem preencher a lacuna. A faixa indica ausência de registros naquele intervalo. A causa precisa ser investigada separadamente.
+
 ### Contrato para integração física
 
 O gateway deve converter temperatura para °C e vibração para mm/s, sincronizar o relógio em UTC e enviar cada leitura com um carimbo de coleta estável. Use os identificadores de ativo do [cadastro de equipamentos](src/telemetry/assets.json) e os IDs de unidade `unit-sp1`, `unit-cp2` ou `unit-rj3`.

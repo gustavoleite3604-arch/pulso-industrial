@@ -144,12 +144,17 @@
               <span>{{ time }}</span>
             </div>
           }
+          @for (band of chart.gapBands; track $index) {
+            <span class="gap-band" aria-hidden="true" [style.left.%]="band.from"
+              [style.width.%]="band.to - band.from"></span>
+          }
           <svg
             class="curve"
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
             role="img"
-            [attr.aria-label]="chart.label + ' de ' + timeLabels()[0] + ' a ' + timeLabels()[4]"
+            [attr.aria-label]="chart.label + ' de ' + timeLabels()[0] + ' a ' + timeLabels()[4] +
+              (chart.gapBands.length ? '. A curva apresenta interrupções por falta de leituras no prazo.' : '')"
           >
             <defs>
               <linearGradient [attr.id]="chart.key" x1="0" y1="0" x2="0" y2="1">
@@ -164,6 +169,9 @@
             <span [class.below]="chart.limitY < 14">Limite {{ chart.limit }} {{ chart.unit }}</span>
           </div>
           <i class="point" [style.left.%]="last.x" [style.top.%]="last.y"></i>
+          @for (point of chart.isolatedPoints; track $index) {
+            <i class="point isolated" aria-hidden="true" [style.left.%]="point.x" [style.top.%]="point.y"></i>
+          }
           @if (hover()?.key === chart.key) {
             @if (hoveredPoint(); as point) {
               <div class="cursor" [style.left.%]="point.x">
@@ -172,6 +180,9 @@
             }
           }
         </div>
+        @if (chart.gapBands.length) {
+          <p class="gap-legend"><i aria-hidden="true"></i> Lacuna de coleta · prazo excedido</p>
+        }
       } @else {
         <p class="empty">
           {{

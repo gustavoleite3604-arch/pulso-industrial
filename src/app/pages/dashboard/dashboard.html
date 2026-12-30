@@ -495,6 +495,7 @@
           [unavailable]="telemetryFailed()"
           [live]="isLiveStreaming()"
           [history]="sensorHistory()"
+          [gaps]="sensorChartGaps()"
           [latestReading]="latestReadings().get(activeAsset().id)"
           [sensorMaxAgeMs]="sensorMaxAgeMsByAsset()?.[activeAsset().id]"
           [observedIntervalMs]="observedIntervalMs()"

@@ -413,6 +413,30 @@ h2 {
   color: var(--accent);
   overflow: visible;
 }
+.gap-band,
+.gap-legend i {
+  background: repeating-linear-gradient(135deg, #cbd5e1a3 0 2px, #e8eef3a3 2px 6px);
+}
+.gap-band {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+.gap-legend {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  padding-bottom: 0.5em;
+  font-size: 0.8em;
+  color: var(--text-secondary);
+}
+.gap-legend i {
+  width: 1.1em;
+  height: 0.9em;
+  flex: none;
+  border: 1px solid #9aabbb;
+  border-radius: 2px;
+}
 .limit {
   height: 1.3px;
   background: repeating-linear-gradient(90deg, #243953 0 8px, transparent 8px 14px);

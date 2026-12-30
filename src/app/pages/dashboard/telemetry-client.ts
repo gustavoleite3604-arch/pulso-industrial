@@ -11,6 +11,11 @@ export interface SensorReading {
   source: 'sensor' | 'simulator';
 }
 
+export interface ReadingGap {
+  from: number;
+  to: number;
+}
+
 export function readingMaxAgeMs(configured?: number, source?: SensorReading['source']): number {
   return source === 'simulator' ? TELEMETRY_STALE_MS : configured ?? TELEMETRY_STALE_MS;
 }
@@ -56,6 +61,7 @@ export interface AnalysisSummary {
 }
 
 export interface TelemetrySnapshot {
+  chartGaps?: ReadingGap[];
   summary?: AnalysisSummary;
   observedIntervalMs?: number | null;
   sensorMaxAgeMsByAsset?: Record<string, number>;

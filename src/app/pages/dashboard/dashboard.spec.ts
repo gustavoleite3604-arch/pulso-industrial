@@ -16,6 +16,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
   let unavailable: boolean;
   let recordedAgo: number;
   let receiptOffset: number | null;
+  let historyWithGap: boolean;
   let source: 'sensor' | 'simulator';
   let reviewQueries: URLSearchParams[];
 
@@ -24,6 +25,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     unavailable = false;
     recordedAgo = 0;
     receiptOffset = null;
+    historyWithGap = false;
     source = 'simulator';
     reviewQueries = [];
     vi.stubGlobal('fetch', async (url: string) => {
@@ -57,8 +59,12 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
         source,
       };
       const samples = mode === 'integrated' ? [reading] : [];
+      const older = { ...reading, recordedAt: recordedAt - 10 * 60_000 };
+      const gap = { from: older.recordedAt, to: reading.recordedAt };
       return Response.json({
-        ...params, mode, latest: samples, history: samples, alerts: [],
+        ...params, mode, latest: samples, alerts: [],
+        history: historyWithGap ? [older, reading] : samples,
+        ...(historyWithGap ? { chartGaps: [gap] } : {}),
         sensorMaxAgeMsByAsset: { 'eq-102': 2100000 },
         ...(params['cadence'] === '1' && mode === 'integrated' ? { observedIntervalMs: 1800000 } : {}),
       });
@@ -276,6 +282,24 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     expect(reviewQueries.map((q) => q.get('filter'))).toEqual(['all', 'any', 'both']);
     expect(new Set(reviewQueries.map((q) => q.get('until'))).size).toBe(1);
     expect(reviewQueries[0].get('assetId')).toBe('eq-102');
+  });
+
+  it('breaks both integrated curves and shows both isolated samples across a gap', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    historyWithGap = true;
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openMonitoring();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(panel.querySelectorAll('.gap-band')).toHaveLength(2);
+      expect(panel.querySelectorAll('.gap-legend')).toHaveLength(2);
+      expect(panel.querySelectorAll('.plot .point')).toHaveLength(4);
+      for (const line of panel.querySelectorAll('.curve path[vector-effect]')) {
+        expect(line.getAttribute('d')).toMatch(/^M[^C]+ M[^C]+$/);
+      }
+    });
   });
 
   it('allows retry after a review error instead of substituting demo data', async () => {

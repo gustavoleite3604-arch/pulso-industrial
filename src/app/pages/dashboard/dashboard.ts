@@ -513,13 +513,15 @@ export class Dashboard {
       ...(this.activeNav() === 'monitoramento' ? { cadence: '1' } : {}),
     }).toString(),
   );
-  protected readonly sensorHistory = computed(() => {
+  private readonly chartSnapshot = computed(() => {
     const snapshot = this.unitSnapshot();
     const query = new URLSearchParams(this.telemetryQuery());
     return snapshot?.assetId === query.get('assetId') && snapshot?.range === query.get('range')
-      ? snapshot.history
-      : [];
+      ? snapshot
+      : null;
   });
+  protected readonly sensorHistory = computed(() => this.chartSnapshot()?.history ?? []);
+  protected readonly sensorChartGaps = computed(() => this.chartSnapshot()?.chartGaps ?? []);
   protected readonly hasSensorHistory = computed(() => this.sensorHistory().length > 0);
   protected readonly observedIntervalMs = computed(() => {
     const snapshot = this.unitSnapshot();

@@ -13,6 +13,7 @@ import type { EquipmentAsset, TimeRangeKey } from './dashboard.models';
 import {
   fetchReadingReview,
   readingMaxAgeMs,
+  type ReadingGap,
   type ReviewFilter,
   type SensorReading,
 } from './telemetry-client';
@@ -65,6 +66,7 @@ function chartView(
   limit: number,
   current: number,
   preferences: SystemPreferences,
+  gaps: readonly ReadingGap[],
 ) {
   const key = temperature ? 'temperatureC' : 'vibrationMms';
   const fahrenheit = preferences.tempUnit.startsWith('Fahrenheit');
@@ -85,21 +87,34 @@ function chartView(
   const ticks = Array.from({ length: 9 }, (_, i) =>
     format(min + (8 - i) * step, temperature ? 0 : 1),
   );
+  const x = (timestamp: number) => Math.min(100, Math.max(0, ((timestamp - start) * 100) / span));
   const points = rows.map((r) => ({
-    x: Math.min(100, Math.max(0, ((r.recordedAt - start) * 100) / span)),
+    x: x(r.recordedAt),
     y: y(r[key]),
     time: timeFormat.format(r.recordedAt),
     value: format(r[key]) + ' ' + unit,
   }));
-  let line = '';
-  points.forEach((p, i) => {
-    if (!i) {
-      line = 'M' + p.x + ' ' + p.y;
-      return;
+  const segments: (typeof points)[] = [];
+  let gapIndex = 0;
+  for (const [i, point] of points.entries()) {
+    const gap = gaps[gapIndex];
+    if (!i || (gap && gap.to <= rows[i].recordedAt)) {
+      segments.push([]);
+      if (i) gapIndex++;
     }
-    const prev = points[i - 1];
-    const mid = (prev.x + p.x) / 2;
-    line += ' C' + mid + ' ' + prev.y + ' ' + mid + ' ' + p.y + ' ' + p.x + ' ' + p.y;
+    segments.at(-1)!.push(point);
+  }
+  const paths = segments.map((segment) => {
+    const first = segment[0];
+    const end = segment.at(-1)!;
+    let line = `M${first.x} ${first.y}`;
+    for (let i = 1; i < segment.length; i++) {
+      const previous = segment[i - 1];
+      const point = segment[i];
+      const mid = (previous.x + point.x) / 2;
+      line += ` C${mid} ${previous.y} ${mid} ${point.y} ${point.x} ${point.y}`;
+    }
+    return { line, area: segment.length > 1 ? `${line} L${end.x} 100 H${first.x} Z` : '' };
   });
   const last = points.at(-1);
   return {
@@ -114,8 +129,10 @@ function chartView(
     ticks,
     points,
     last,
-    line,
-    area: last ? line + ' L' + last.x + ' 100 H' + points[0].x + ' Z' : '',
+    line: paths.map((path) => path.line).join(' '),
+    area: paths.map((path) => path.area).join(' '),
+    isolatedPoints: segments.filter((s) => s.length === 1 && s[0] !== last).map((s) => s[0]),
+    gapBands: gaps.map((gap) => ({ from: x(gap.from), to: x(gap.to) })).filter(band => band.to > band.from),
   };
 }
 
@@ -135,6 +152,7 @@ export class Monitoring {
   readonly live = input.required<boolean>();
   readonly unavailable = input.required<boolean>();
   readonly history = input.required<readonly SensorReading[]>();
+  readonly gaps = input<readonly ReadingGap[]>([]);
   readonly latestReading = input<SensorReading>();
   readonly sensorMaxAgeMs = input<number>();
   readonly observedIntervalMs = input<number | null>();
@@ -424,7 +442,7 @@ export class Monitoring {
       this.span(),
       true,
       this.tempLimit(),
-      this.asset().temperature, this.preferences(),
+      this.asset().temperature, this.preferences(), this.demo() ? [] : this.gaps(),
     ),
     chartView(
       this.rows(),
@@ -432,14 +450,16 @@ export class Monitoring {
       this.span(),
       false,
       this.vibLimit(),
-      this.asset().vibration, this.preferences(),
+      this.asset().vibration, this.preferences(), this.demo() ? [] : this.gaps(),
     ),
   ]);
   protected readonly hover = signal<{ key: string; x: number } | null>(null);
   protected readonly hoveredPoint = computed(() => {
     const hover = this.hover();
-    const points = this.charts().find((chart) => chart.key === hover?.key)?.points;
-    if (!hover || !points?.length) return null;
+    const chart = this.charts().find((chart) => chart.key === hover?.key);
+    if (!hover || !chart?.points.length) return null;
+    if (chart.gapBands.some(band => hover.x > band.from && hover.x < band.to)) return null;
+    const points = chart.points;
     return points.reduce((a, b) => (Math.abs(a.x - hover.x) < Math.abs(b.x - hover.x) ? a : b));
   });
   protected hoverChart(event: PointerEvent, key: string): void {

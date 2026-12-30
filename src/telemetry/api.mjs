@@ -7,6 +7,7 @@ import catalog from './assets.json' with { type: 'json' };
 const devices = new Map(catalog.map((asset) => [asset.id, asset]));
 const units = new Set(['unit-sp1', 'unit-cp2', 'unit-rj3']);
 const hour = 3_600_000;
+const defaultMaxAgeMs = 60_000;
 const hash = (value) => createHash('sha256').update(value).digest();
 const isoMillis = (value) =>
   typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value)
@@ -93,6 +94,36 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
         'SELECT * FROM readings WHERE unitId=? AND assetId=? ORDER BY recordedAt DESC LIMIT 1',
       )
       .get(unitId, assetId);
+  }
+
+  function chartGaps(unitId, assetId, history, start, bucket) {
+    const sensorAge = sensorMaxAges.get(unitId)?.[assetId] ?? defaultMaxAgeMs;
+    const minAge = Math.min(sensorAge, defaultMaxAgeMs);
+    // A pair can only contain a gap when its own interval exceeds a possible deadline.
+    if (!history.some((row, i) => i > 0 && row.recordedAt - history[i - 1].recordedAt > minAge)) {
+      return [];
+    }
+    // Each bucket is represented by its last reading. Keep the widest qualifying gap
+    // ending in each bucket, so the response stays bounded by the chart resolution.
+    return database().prepare(`
+      WITH adjacent AS (
+        SELECT recordedAt, LAG(recordedAt) OVER timeline AS previousAt,
+          LAG(source) OVER timeline AS previousSource
+        FROM readings WHERE unitId=? AND assetId=? AND recordedAt BETWEEN ? AND ?
+        WINDOW timeline AS (ORDER BY recordedAt)
+      ), ranked AS (
+        SELECT previousAt, recordedAt,
+          ROW_NUMBER() OVER (
+            PARTITION BY CAST((recordedAt - ?) / ? AS INTEGER)
+            ORDER BY recordedAt - previousAt DESC, recordedAt ASC
+          ) AS rank
+        FROM adjacent
+        WHERE recordedAt - previousAt > CASE previousSource WHEN 'simulator' THEN ? ELSE ? END
+      )
+      SELECT previousAt AS "from", recordedAt AS "to"
+      FROM ranked WHERE rank=1 ORDER BY recordedAt
+    `).all(unitId, assetId, history[0].recordedAt, history.at(-1).recordedAt,
+      start, bucket, defaultMaxAgeMs, sensorAge);
   }
 
   router.use((_req, res, next) => {
@@ -336,7 +367,11 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
     `).get(unitId, assetId, start, end, unitId, assetId, start, end) : undefined;
     const latestReadings = catalog.map(({ id }) => latest(unitId, id)).filter(Boolean);
     let observedIntervalMs;
+    let gaps;
     if (req.query.cadence === '1') {
+      if (['1h', '12h', '24h'].includes(range)) {
+        gaps = chartGaps(unitId, assetId, history, start, bucket);
+      }
       const current = latestReadings.find((reading) => reading.assetId === assetId);
       observedIntervalMs = null;
       if (current) {
@@ -351,7 +386,7 @@ export function createTelemetryApi({ mode = 'demo', token, directory, sensorMaxA
       }
     }
     res.json({
-      ...context, summary, sampledAt: now, observedIntervalMs,
+      ...context, summary, sampledAt: now, observedIntervalMs, chartGaps: gaps,
       sensorMaxAgeMsByAsset: sensorMaxAges.get(unitId),
       latest: latestReadings,
       history,

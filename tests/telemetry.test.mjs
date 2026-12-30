@@ -121,6 +121,43 @@ test('bad sensor deadlines fail configuration before accepting requests', () => 
   }
 });
 
+test('chart gaps use raw readings and the previous source deadline, including backfill', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pulso-gaps-'));
+  const api = await start(dir, 'integrated', '{"unit-sp1":{"eq-102":90}}');
+  const now = Date.now();
+  const post = async (assetId, secondsAgo, source = 'sensor', unit = unitId) => {
+    const result = await api.send({
+      assetId, unitId: unit, source,
+      recordedAt: new Date(now - secondsAgo * 1000).toISOString(),
+      temperatureC: 75, vibrationMms: 4,
+    });
+    assert.equal(result.status, 201);
+  };
+  const snapshot = async (query) => (await api.get('/snapshot', query)).json();
+  try {
+    assert.deepEqual((await snapshot({ cadence: '1' })).chartGaps, []);
+    await post('eq-102', 255);
+    await post('eq-102', 165, 'simulator'); // Exactly 90 s after a sensor: no gap.
+    await post('eq-102', 25);
+    await post('eq-102', 95, 'sensor', 'unit-cp2');
+    const found = await snapshot({ cadence: '1', range: '1h' });
+    assert.deepEqual(found.chartGaps, [{ from: now - 165000, to: now - 25000 }]);
+    assert.equal((await snapshot({ range: '1h' })).chartGaps, undefined);
+    await post('eq-102', 105, 'simulator');
+    await post('eq-102', 65, 'simulator');
+    assert.deepEqual((await snapshot({ cadence: '1', range: '1h' })).chartGaps, []);
+
+    // Downsampling a regular series makes displayed points far apart, but raw data has no gap.
+    for (let seconds = 900; seconds > 0; seconds -= 45) await post('eq-003', seconds);
+    const dense = await snapshot({ cadence: '1', range: '12h', assetId: 'eq-003' });
+    assert(dense.history.some((r, i) => i > 0 && r.recordedAt - dense.history[i - 1].recordedAt > 60000));
+    assert.deepEqual(dense.chartGaps, []);
+  } finally {
+    await api.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('snapshot reports the two latest raw samples only if they share asset, unit and source', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pulso-cadence-'));
   const api = await start(dir, 'integrated');
