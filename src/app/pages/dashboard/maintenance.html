@@ -245,6 +245,9 @@
 
       <h2 class="detail-title">{{ active.title }}</h2>
       <p class="detail-asset">{{ active.equipment }} · {{ active.sector }}</p>
+      @if (active.alertContext; as context) {
+        <app-maintenance-alert-context [context]="context" [preferences]="preferences()" />
+      }
 
       @if (active.alertBanner) {
         <div class="linked-alert">

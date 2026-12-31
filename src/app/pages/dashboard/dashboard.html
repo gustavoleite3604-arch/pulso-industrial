@@ -406,7 +406,7 @@
                 }}</strong></span
               >
             </div>
-            <button class="primary-btn" (click)="visitForm.reset(); schedule.showModal()">
+            <button class="primary-btn" (click)="openVisitDialog(visitForm, schedule)">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#wrench" /></svg> Agendar
               manutenção
             </button>
@@ -507,7 +507,7 @@
           [(range)]="monitorRange"
           (choose)="onAssetScopeChange($event)"
           (pause)="toggleLiveStreaming()"
-          (schedule)="visitForm.reset(); schedule.showModal()"
+          (schedule)="openVisitDialog(visitForm, schedule)"
         />
       } @placeholder {
         <p role="status">Carregando monitoramento…</p>
@@ -518,6 +518,7 @@
     @if (activeNav() === 'manutencao') {
       @defer (on immediate) {
         <app-maintenance
+          [preferences]="preferences()"
           [fleet]="fleetAssets()"
           [visits]="visits()"
           [today]="today()"
@@ -563,7 +564,7 @@
           [(health)]="activeHealthFilter"
           (monitor)="openEquipmentMonitoring($event)"
           (inspect)="selectEquipment($event); openAssetInspector()"
-          (maintain)="selectEquipment($event); visitForm.reset(); schedule.showModal()"
+          (maintain)="selectEquipment($event); openVisitDialog(visitForm, schedule)"
           (registered)="addEquipment($event)"
         />
       } @placeholder {
@@ -763,7 +764,7 @@
       </div>
     </dl>
   </ng-template>
-  <dialog aria-label="Agendar manutenção" #schedule class="form-dialog">
+  <dialog aria-label="Agendar manutenção" #schedule class="form-dialog" (close)="visitAlert.set(null)">
     <form #visitForm (submit)="scheduleVisit($event, visitForm, schedule)">
       <header>
         <h2>Agendar manutenção</h2>
@@ -772,6 +773,10 @@
         </button>
       </header>
       <p>{{ activeAsset().code }} · {{ activeAsset().sector }}</p>
+      @if (visitError()) { <p role="alert">{{ visitError() }}</p> }
+      @if (visitAlert(); as context) {
+        <app-maintenance-alert-context [context]="context" [preferences]="preferences()" />
+      }
       <label>Data da visita<input type="date" name="date" [min]="today()" required /></label>
       <label
         >Serviço<select name="task">

@@ -68,6 +68,8 @@ Ultrapassar o limite abre um episódio por unidade, ativo e métrica. Uma leitur
 
 O arquivo `telemetry.sqlite` fica no mesmo diretório de dados definido em `PULSO_DATA_DIR` ou, por padrão, em `.pulso-data`. O histórico cresce com a ingestão e não expira automaticamente. Use diretórios separados para testar o simulador e operar com sensores físicos.
 
+Em **Alertas → Agendar manutenção**, o formulário inclui um resumo da ocorrência selecionada. Ao confirmar, a ordem em **Manutenção** mantém uma cópia do valor, do limite, do horário e da origem disponíveis no alerta. Agendamentos manuais continuam sem contexto de alerta. As ordens agendadas continuam armazenadas no navegador, separadas por planta e modo de telemetria.
+
 ### Testes
 
 - `npm.cmd run test:telemetry` verifica autenticação, validação, duplicatas, separação por unidade, histórico, alertas e persistência após reiniciar a API.

@@ -260,6 +260,7 @@ export type AlertIconKind = 'alert-triangle' | 'pulse' | 'calendar' | 'battery';
 
 export interface AlertItem {
   readonly openedAt?: number;
+  readonly source?: 'sensor' | 'simulator';
   readonly id: string;
   readonly equipmentId: string;
   readonly equipment: string;
@@ -275,4 +276,15 @@ export interface AlertItem {
   readonly limitValue?: number;
   readonly unit?: string;
   readonly deltaLabel?: string;
+}
+
+export interface MaintenanceAlertContext {
+  readonly title: string;
+  readonly equipment: string;
+  readonly source: 'sensor' | 'simulator' | 'demo';
+  readonly openedAt?: number;
+  readonly demoTime?: string;
+  readonly value?: number;
+  readonly limit?: number;
+  readonly unit?: string;
 }

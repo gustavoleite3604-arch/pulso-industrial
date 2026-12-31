@@ -365,6 +365,50 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     return page.querySelector<HTMLElement>('app-alerts')!;
   }
 
+  it('previews and stores the alert context with a maintenance visit', async () => {
+    const key = 'pulso-industrial.maintenance.v1';
+    localStorage.removeItem(key);
+    try {
+      const panel = await openAlerts();
+      const page: HTMLElement = fixture.nativeElement;
+      const dialog = page.querySelector<HTMLDialogElement>('dialog[aria-label="Agendar manutenção"]')!;
+      dialog.showModal = () => dialog.setAttribute('open', '');
+      dialog.close = () => {
+        dialog.removeAttribute('open');
+        dialog.dispatchEvent(new Event('close'));
+      };
+      panel.querySelector<HTMLButtonElement>('.detail-actions .secondary-action')!.click();
+      fixture.detectChanges();
+      const evidence = dialog.querySelector('[aria-label="Alerta vinculado"]');
+      expect(evidence?.textContent).toContain('Demonstração');
+      expect(evidence?.textContent).toContain('Temperatura do mancal elevada');
+      expect(evidence?.textContent).toContain('91,2 °C');
+      const date = dialog.querySelector<HTMLInputElement>('input[name="date"]')!;
+      date.value = date.min;
+      dialog.querySelector('form')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+      fixture.detectChanges();
+      expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toMatchObject([
+        { alertContext: { source: 'demo', equipment: 'Motobomba #102', value: 91.2, limit: 85 } },
+      ]);
+      page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[5].click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const filter = page.querySelector<HTMLSelectElement>('[aria-label="Filtrar por status da ordem"]')!;
+      filter.value = 'scheduled';
+      filter.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      const order = Array.from(page.querySelectorAll<HTMLButtonElement>('app-maintenance .order-row'))
+        .find(button => button.textContent?.includes('Inspeção preventiva') && button.textContent?.includes('OS-V'));
+      expect(order).toBeTruthy();
+      order!.click();
+      fixture.detectChanges();
+      expect(page.querySelector('app-maintenance [aria-label="Alerta vinculado"]')?.textContent)
+        .toContain('Temperatura do mancal elevada');
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
   it('renders the master-detail alerts screen, switches selected alert, acknowledges to history and opens monitoring', async () => {
     const panel = await openAlerts();
     expect(panel.querySelector('h1')?.textContent).toContain('Alertas');
@@ -660,8 +704,11 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     const el: HTMLElement = fixture.nativeElement;
     const dialog = el.querySelector('dialog:has(input[type=date])') as HTMLDialogElement;
     const form = dialog.querySelector('form')!;
-    // jsdom does not implement HTMLDialogElement.close.
+    // jsdom does not implement the native dialog methods.
+    dialog.showModal = () => dialog.setAttribute('open', '');
     dialog.close = () => {};
+    el.querySelector<HTMLButtonElement>('.asset-footer button')!.click();
+    fixture.detectChanges();
     const date = form.querySelector('input')!;
     date.value = date.min;
     form.dispatchEvent(new Event('submit', { cancelable: true }));

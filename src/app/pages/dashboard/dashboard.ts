@@ -4,7 +4,8 @@ import catalog from '../../../telemetry/assets.json';
 import { Alerts } from './alerts';
 import { Analytics } from './analytics';
 import { Integrations } from './integrations';
-import { Maintenance } from './maintenance';
+import { Maintenance, type ScheduledVisitInput } from './maintenance';
+import { MaintenanceAlertContext } from './maintenance-alert-context';
 import { Monitoring } from './monitoring';
 import { Reports } from './reports';
 import { Settings } from './settings';
@@ -44,6 +45,7 @@ import {
   EquipmentAsset,
   EquipmentHealth,
   EquipmentStatusSlice,
+  MaintenanceAlertContext as AlertContext,
   KpiCardData,
   KpiCardView,
   NavItem,
@@ -112,13 +114,6 @@ function createKpiWave(anchors: number[]) {
   });
 }
 
-interface MaintenanceVisit {
-  id?: string;
-  assetId: string;
-  date: string;
-  task: string;
-}
-
 const visitsKey = 'pulso-industrial.maintenance.v1';
 
 @Component({
@@ -128,6 +123,7 @@ const visitsKey = 'pulso-industrial.maintenance.v1';
     Analytics,
     Integrations,
     Maintenance,
+    MaintenanceAlertContext,
     Monitoring,
     Reports,
     Settings,
@@ -179,7 +175,7 @@ export class Dashboard {
   protected readonly assetHistory = computed(() =>
     this.alerts().filter((a) => a.equipmentId === this.activeAsset().id),
   );
-  private readonly visitStore = localCollection<MaintenanceVisit>(() => {
+  private readonly visitStore = localCollection<ScheduledVisitInput>(() => {
     const unit = this.selectedPlant().id;
     return this.demoData() && unit === 'unit-sp1' ? visitsKey : visitsKey + '.' + this.scopeKey();
   });
@@ -194,6 +190,9 @@ export class Dashboard {
     this.assetVisits().find((v) => v.date >= this.today()),
   );
   protected readonly feedback = signal('');
+  protected readonly visitAlert = signal<AlertContext | null>(null);
+  protected readonly visitError = signal('');
+  private visitScope = '';
   protected readonly today = computed(() => {
     return new Intl.DateTimeFormat('sv-SE',{timeZone:this.preferences().timezone}).format(this.nowDate());
   });
@@ -494,6 +493,7 @@ export class Dashboard {
         metricBadge: valText,
         time: this.sensorTime(alert.openedAt),
         openedAt: alert.openedAt,
+        source: alert.source,
         message: `${label}: ${this.number(alert.value, 2)} ${unit} · Limite: ${this.number(alert.threshold, 2)} ${unit}${alert.closedAt === null ? '' : ' · Normalizado'}${alert.source === 'simulator' ? ' · Simulador' : ''}`,
         severity: temperature ? 'critical' : 'warning',
         acknowledged: this.readAlertIds().has(id) || alert.closedAt !== null,
@@ -1728,10 +1728,29 @@ export class Dashboard {
     dialog: HTMLDialogElement,
   ): void {
     const found = this.fleetAssets().find((a) => a.id === alert.equipmentId);
-    if (found) {
-      this.selectEquipment(found);
-    }
+    if (!found) return;
+    this.selectEquipment(found);
+    this.openVisitDialog(form, dialog, {
+      title: alert.title ?? alert.message,
+      equipment: alert.equipment,
+      source: alert.source ?? 'demo',
+      openedAt: alert.openedAt,
+      demoTime: this.demoData() ? alert.time : undefined,
+      value: alert.currentValue,
+      limit: alert.limitValue,
+      unit: alert.unit,
+    });
+  }
+
+  protected openVisitDialog(
+    form: HTMLFormElement,
+    dialog: HTMLDialogElement,
+    alert: AlertContext | null = null,
+  ): void {
     form.reset();
+    this.visitScope = this.scopeKey();
+    this.visitAlert.set(alert);
+    this.visitError.set('');
     dialog.showModal();
   }
 
@@ -1744,7 +1763,7 @@ export class Dashboard {
     }
   }
 
-  protected updateVisit(visit: MaintenanceVisit): void {
+  protected updateVisit(visit: ScheduledVisitInput): void {
     const remaining = this.visits().filter(v => v.id !== visit.id);
     if (visit.date) remaining.push({ ...visit, id: visit.id ?? crypto.randomUUID() });
     this.visitStore.save(remaining.sort((a,b) => a.date.localeCompare(b.date)));
@@ -1759,10 +1778,18 @@ export class Dashboard {
   ): void {
     event.preventDefault();
     if (!form.reportValidity()) return;
+    if (this.visitScope !== this.scopeKey()) {
+      this.visitError.set('A origem dos dados mudou. Feche e reabra o agendamento.');
+      return;
+    }
     const data = new FormData(form);
     const date = String(data.get('date'));
     if (date < this.today()) return;
-    const visit = { assetId: this.activeAsset().id, date, task: String(data.get('task')) };
+    const context = this.visitAlert();
+    const visit = {
+      assetId: this.activeAsset().id, date, task: String(data.get('task')),
+      ...(context ? { alertContext: context } : {}),
+    };
     this.updateVisit(visit);
     dialog.close();
   }

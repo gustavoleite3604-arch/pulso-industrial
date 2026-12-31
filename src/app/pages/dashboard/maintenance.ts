@@ -1,7 +1,9 @@
 import { localCollection } from './workspace-data';
 import { focusStackedDetail } from './stacked-detail';
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import type { EquipmentAsset } from './dashboard.models';
+import type { EquipmentAsset, MaintenanceAlertContext as AlertContext } from './dashboard.models';
+import { MaintenanceAlertContext } from './maintenance-alert-context';
+import type { SystemPreferences } from './preferences';
 
 export type WorkOrderPriority = 'critical' | 'high' | 'medium';
 export type WorkOrderStatus = 'pending' | 'in_progress' | 'scheduled' | 'completed';
@@ -25,6 +27,7 @@ export interface WorkOrderItem {
   readonly date?: string;
   readonly responsible: string;
   readonly alertBanner?: string;
+  readonly alertContext?: AlertContext;
   readonly checklist: readonly ChecklistStep[];
 }
 
@@ -33,6 +36,7 @@ export interface ScheduledVisitInput {
   readonly assetId: string;
   readonly date: string;
   readonly task: string;
+  readonly alertContext?: AlertContext;
 }
 
 const PAGE_SIZE = 5;
@@ -218,11 +222,12 @@ function formatShortIsoDate(iso: string): string {
 
 @Component({
   selector: 'app-maintenance',
-  imports: [],
+  imports: [MaintenanceAlertContext],
   templateUrl: './maintenance.html',
   styleUrl: './maintenance.css',
 })
 export class Maintenance {
+  readonly preferences = input.required<SystemPreferences>();
   readonly fleet = input.required<readonly EquipmentAsset[]>();
   readonly visits = input.required<readonly ScheduledVisitInput[]>();
   readonly today = input.required<string>();
@@ -274,6 +279,7 @@ export class Maintenance {
         status: 'scheduled',
         deadline: formatShortIsoDate(v.date),
         responsible: 'Equipe mecânica',
+        alertContext: v.alertContext,
         checklist: [
           { id: 'v1', label: 'Conferir bloqueio e segurança do ativo', done: false },
           { id: 'v2', label: `Executar ${v.task.toLowerCase()}`, done: false },
@@ -485,6 +491,7 @@ export class Maintenance {
     this.reveal(order);
     if (date || existing?.date) this.visitChanged.emit({
       id: order.id, assetId: asset.id, date: order.status === 'completed' ? '' : date ?? '', task: title,
+      alertContext: order.alertContext,
     });
     this.editingOrder.set(null);
     dialog.close();
