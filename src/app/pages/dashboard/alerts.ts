@@ -133,6 +133,7 @@ export class Alerts {
   readonly acknowledge = output<string>();
   readonly openMonitoring = output<AlertItem>();
   readonly scheduleMaintenance = output<AlertItem>();
+  readonly linkedAlertOrderIds = input<ReadonlyMap<string, string>>(new Map());
   readonly configure = output<void>();
 
   protected readonly tab = signal<AlertsTab>('active');

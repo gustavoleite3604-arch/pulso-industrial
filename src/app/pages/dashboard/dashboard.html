@@ -524,7 +524,11 @@
           [today]="today()"
           [demo]="demoData()"
           (openAlerts)="selectNav('alertas')"
-          [scopeKey]="scopeKey()"
+          [storedOrders]="maintenanceOrders.items()"
+          [storageWarning]="maintenanceOrders.warning()"
+          [targetId]="maintenanceTargetId()"
+          (ordersChanged)="maintenanceOrders.save($event)"
+          (targetHandled)="clearMaintenanceTarget()"
           (visitChanged)="updateVisit($event)"
         />
       } @placeholder {
@@ -609,6 +613,7 @@
           (acknowledge)="acknowledgeAlert($event)"
           (openMonitoring)="openAlertMonitoring($event)"
           (scheduleMaintenance)="openAlertMaintenance($event, visitForm, schedule)"
+          [linkedAlertOrderIds]="linkedAlertOrderIds()"
           (configure)="selectNav('configuracoes')"
         />
       } @placeholder {

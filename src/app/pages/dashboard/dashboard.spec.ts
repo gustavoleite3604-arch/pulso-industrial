@@ -365,9 +365,11 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     return page.querySelector<HTMLElement>('app-alerts')!;
   }
 
-  it('previews and stores the alert context with a maintenance visit', async () => {
+  it('stores alert context and opens the same linked order after completion', async () => {
     const key = 'pulso-industrial.maintenance.v1';
+    const orderKey = 'pulso-industrial.orders.v1.unit-sp1.demo';
     localStorage.removeItem(key);
+    localStorage.removeItem(orderKey);
     try {
       const panel = await openAlerts();
       const page: HTMLElement = fixture.nativeElement;
@@ -390,22 +392,30 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
       expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toMatchObject([
         { alertContext: { source: 'demo', equipment: 'Motobomba #102', value: 91.2, limit: 85 } },
       ]);
-      page.querySelectorAll<HTMLButtonElement>('.primary-nav button')[5].click();
+      const alreadyLinked = panel.querySelector<HTMLButtonElement>('.detail-actions .secondary-action')!;
+      expect(alreadyLinked.textContent).toContain('Ver ordem vinculada');
+      alreadyLinked.click();
       fixture.detectChanges();
       await fixture.whenStable();
-      const filter = page.querySelector<HTMLSelectElement>('[aria-label="Filtrar por status da ordem"]')!;
-      filter.value = 'scheduled';
-      filter.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      const order = Array.from(page.querySelectorAll<HTMLButtonElement>('app-maintenance .order-row'))
-        .find(button => button.textContent?.includes('Inspeção preventiva') && button.textContent?.includes('OS-V'));
-      expect(order).toBeTruthy();
-      order!.click();
-      fixture.detectChanges();
       expect(page.querySelector('app-maintenance [aria-label="Alerta vinculado"]')?.textContent)
         .toContain('Temperatura do mancal elevada');
+      const advance = page.querySelector<HTMLButtonElement>('app-maintenance .start-service-btn')!;
+      advance.click();
+      fixture.detectChanges();
+      advance.click();
+      fixture.detectChanges();
+      const alertsAgain = await openAlerts();
+      const completedLink = alertsAgain.querySelector<HTMLButtonElement>('.detail-actions .secondary-action')!;
+      expect(completedLink.textContent).toContain('Ver ordem vinculada');
+      completedLink.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(page.querySelector('app-maintenance .detail-code-row .status-pill')?.textContent)
+        .toContain('Concluída');
+      expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toEqual([]);
     } finally {
       localStorage.removeItem(key);
+      localStorage.removeItem(orderKey);
     }
   });
 

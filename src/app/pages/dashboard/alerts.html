@@ -244,7 +244,7 @@
           (click)="scheduleMaintenance.emit(active.raw)"
         >
           <svg aria-hidden="true"><use href="/icons.svg#calendar" /></svg>
-          <span>Agendar manutenção</span>
+          <span>{{ linkedAlertOrderIds().has(active.id) ? 'Ver ordem vinculada' : 'Agendar manutenção' }}</span>
         </button>
 
         <button

@@ -4,7 +4,7 @@ import catalog from '../../../telemetry/assets.json';
 import { Alerts } from './alerts';
 import { Analytics } from './analytics';
 import { Integrations } from './integrations';
-import { Maintenance, type ScheduledVisitInput } from './maintenance';
+import { Maintenance, type ScheduledVisitInput, type WorkOrderItem } from './maintenance';
 import { MaintenanceAlertContext } from './maintenance-alert-context';
 import { Monitoring } from './monitoring';
 import { Reports } from './reports';
@@ -12,6 +12,7 @@ import { Settings } from './settings';
 import { EquipmentCatalog } from './equipment-catalog';
 import { loadDemoEquipment } from './equipment-registration';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AccountSession } from '../../account-session';
 import {
   Component,
@@ -180,6 +181,15 @@ export class Dashboard {
     return this.demoData() && unit === 'unit-sp1' ? visitsKey : visitsKey + '.' + this.scopeKey();
   });
   protected readonly scopeKey = computed(() => this.selectedPlant().id + (this.demoData() ? '.demo' : '.integrated'));
+  protected readonly maintenanceOrders = localCollection<WorkOrderItem>(
+    () => 'pulso-industrial.orders.v1.' + this.scopeKey(),
+  );
+  private readonly maintenanceTarget = signal<{ id: string; scope: string } | null>(null);
+  protected readonly maintenanceTargetId = computed(() => {
+    const query = this.routeQuery();
+    const target = this.maintenanceTarget() ?? { id: query.get('ordem'), scope: query.get('contexto') };
+    return target?.scope === this.scopeKey() ? target.id : null;
+  });
   protected readonly visits = computed(() => this.visitStore.items().map((v, i) => ({
     ...v, id: v.id ?? 'legacy-' + v.assetId + '-' + v.date + '-' + i,
   })));
@@ -205,6 +215,9 @@ export class Dashboard {
   // Navigation & Popover UI Signals
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly routeQuery = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
   protected readonly activeNav = signal<NavTabId>(this.route.snapshot.data['tab'] ?? 'dashboard');
   protected readonly searchQuery = signal<string>('');
   protected readonly searchFocused = signal<boolean>(false);
@@ -503,6 +516,27 @@ export class Dashboard {
         unit,
       };
     });
+  });
+  protected readonly linkedAlertOrderIds = computed(() => {
+    const storedOrders = this.maintenanceOrders.items();
+    const knownOrders = new Set(storedOrders.map((order) => order.id));
+    const candidates = [...storedOrders, ...this.visits().filter((visit) => !knownOrders.has(visit.id))];
+    const links = new Map<string, string>();
+    for (const alert of this.alerts()) {
+      const context = this.alertContext(alert);
+      const link = candidates.find((candidate) => {
+        const saved = candidate.alertContext;
+        if (!saved) return false;
+        if (saved.occurrenceKey) return saved.occurrenceKey === context.occurrenceKey;
+        // Older orders stored the evidence without the occurrence identifier.
+        return saved.equipment === context.equipment && saved.source === context.source &&
+          saved.title === context.title && saved.openedAt === context.openedAt &&
+          saved.demoTime === context.demoTime && saved.unit === context.unit &&
+          saved.value === context.value && saved.limit === context.limit;
+      });
+      if (link) links.set(alert.id, link.id);
+    }
+    return links;
   });
   private readonly telemetryQuery = computed(() =>
     new URLSearchParams({
@@ -1727,10 +1761,28 @@ export class Dashboard {
     form: HTMLFormElement,
     dialog: HTMLDialogElement,
   ): void {
+    const existingOrder = this.linkedAlertOrderIds().get(alert.id);
+    if (existingOrder) {
+      const target = { id: existingOrder, scope: this.scopeKey() };
+      if (this.router.config.length) {
+        void this.router.navigate(['/manutencao'], {
+          queryParams: { ordem: target.id, contexto: target.scope },
+        });
+      } else {
+        this.maintenanceTarget.set(target);
+        this.selectNav('manutencao', false);
+      }
+      return;
+    }
     const found = this.fleetAssets().find((a) => a.id === alert.equipmentId);
     if (!found) return;
     this.selectEquipment(found);
-    this.openVisitDialog(form, dialog, {
+    this.openVisitDialog(form, dialog, this.alertContext(alert));
+  }
+
+  private alertContext(alert: AlertItem): AlertContext {
+    return {
+      occurrenceKey: JSON.stringify([alert.equipmentId, alert.id, alert.openedAt ?? null]),
       title: alert.title ?? alert.message,
       equipment: alert.equipment,
       source: alert.source ?? 'demo',
@@ -1739,7 +1791,11 @@ export class Dashboard {
       value: alert.currentValue,
       limit: alert.limitValue,
       unit: alert.unit,
-    });
+    };
+  }
+
+  protected clearMaintenanceTarget(): void {
+    this.maintenanceTarget.set(null);
   }
 
   protected openVisitDialog(

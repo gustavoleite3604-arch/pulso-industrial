@@ -1,6 +1,8 @@
-import { localCollection } from './workspace-data';
 import { focusStackedDetail } from './stacked-detail';
-import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import {
+  afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, linkedSignal,
+  output, signal, untracked, viewChild,
+} from '@angular/core';
 import type { EquipmentAsset, MaintenanceAlertContext as AlertContext } from './dashboard.models';
 import { MaintenanceAlertContext } from './maintenance-alert-context';
 import type { SystemPreferences } from './preferences';
@@ -236,10 +238,38 @@ export class Maintenance {
   readonly openAlerts = output<void>();
   readonly visitChanged = output<ScheduledVisitInput>();
 
-  readonly scopeKey = input.required<string>();
-  protected readonly orders = localCollection<WorkOrderItem>(
-    () => 'pulso-industrial.orders.v1.' + this.scopeKey(), INITIAL_DEMO_ORDERS,
-  );
+  readonly storedOrders = input.required<readonly WorkOrderItem[]>();
+  readonly storageWarning = input.required<string>();
+  readonly targetId = input<string | null>(null);
+  readonly ordersChanged = output<readonly WorkOrderItem[]>();
+  readonly targetHandled = output<void>();
+  private readonly detailPanel = viewChild<ElementRef<HTMLElement>>('details');
+  private readonly injector = inject(Injector);
+  private handledTarget: string | null = null;
+
+  constructor() {
+    effect(() => {
+      const id = this.targetId();
+      if (!id) {
+        this.handledTarget = null;
+        return;
+      }
+      if (this.handledTarget === id) return;
+      const order = this.allOrders().find((item) => item.id === id);
+      if (!order) return;
+      untracked(() => {
+        this.handledTarget = id;
+        this.reveal(order);
+        afterNextRender(() => {
+          const panel = this.detailPanel()?.nativeElement;
+          if (!panel) return;
+          panel.focus({ preventScroll: true });
+          panel.scrollIntoView({ block: 'nearest' });
+          this.targetHandled.emit();
+        }, { injector: this.injector });
+      });
+    });
+  }
 
   protected readonly statusFilter = signal<WorkOrderStatus | 'all'>('all');
   protected readonly priorityFilter = signal<WorkOrderPriority | 'all'>('all');
@@ -263,7 +293,10 @@ export class Maintenance {
 
   // Merge base work orders with any visits scheduled from other dashboard screens
   protected readonly allOrders = computed<readonly WorkOrderItem[]>(() => {
-    const base = this.orders.items().filter(o => this.demo() || !INITIAL_DEMO_ORDERS.some(d => d.id === o.id));
+    const stored = this.storedOrders();
+    const base = this.demo()
+      ? (stored.length ? stored : INITIAL_DEMO_ORDERS)
+      : stored.filter(o => !INITIAL_DEMO_ORDERS.some(d => d.id === o.id));
     const fleetById = new Map(this.fleet().map((a) => [a.id, a]));
     const visitOrders: WorkOrderItem[] = this.visits().filter(v => !base.some(o => o.id === v.id)).map((v, idx) => {
       const asset = fleetById.get(v.assetId);
@@ -401,7 +434,7 @@ export class Maintenance {
 
   private persist(order: WorkOrderItem): void {
     const all = this.allOrders();
-    this.orders.save(all.some(o => o.id === order.id)
+    this.ordersChanged.emit(all.some(o => o.id === order.id)
       ? all.map(o => o.id === order.id ? order : o)
       : [order, ...all]);
   }

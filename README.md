@@ -70,6 +70,8 @@ O arquivo `telemetry.sqlite` fica no mesmo diretório de dados definido em `PULS
 
 Em **Alertas → Agendar manutenção**, o formulário inclui um resumo da ocorrência selecionada. Ao confirmar, a ordem em **Manutenção** mantém uma cópia do valor, do limite, do horário e da origem disponíveis no alerta. Agendamentos manuais continuam sem contexto de alerta. As ordens agendadas continuam armazenadas no navegador, separadas por planta e modo de telemetria.
 
+Quando já existe uma ordem para aquele alerta, a ação **Ver ordem vinculada** abre o detalhe em **Manutenção**, inclusive para ordens concluídas. Um novo episódio do mesmo equipamento pode gerar outra ordem. O vínculo é identificado no armazenamento local e funciona entre telas do painel.
+
 ### Testes
 
 - `npm.cmd run test:telemetry` verifica autenticação, validação, duplicatas, separação por unidade, histórico, alertas e persistência após reiniciar a API.

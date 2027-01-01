@@ -279,6 +279,7 @@ export interface AlertItem {
 }
 
 export interface MaintenanceAlertContext {
+  readonly occurrenceKey?: string;
   readonly title: string;
   readonly equipment: string;
   readonly source: 'sensor' | 'simulator' | 'demo';
