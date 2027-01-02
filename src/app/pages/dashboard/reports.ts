@@ -2,6 +2,7 @@ import { localCollection } from './workspace-data';
 import { focusStackedDetail } from './stacked-detail';
 import { Component, afterNextRender, DestroyRef, inject, computed, input, linkedSignal, signal } from '@angular/core';
 import type { AlertItem, EquipmentAsset, PlantUnitOption } from './dashboard.models';
+import { isAlertActive } from './dashboard.models';
 
 export type ReportFormat = 'PDF' | 'XLSX';
 export type LibraryTab = 'recent' | 'scheduled' | 'templates';
@@ -587,7 +588,7 @@ export class Reports {
     const dateLabel = new Date().toLocaleString('pt-BR');
     const mean = (key: 'temperature' | 'vibration', suffix: string) =>
       live.length ? formatPt(live.reduce((sum, a) => sum + a[key], 0) / live.length) + suffix : '—';
-    const active = this.alerts().filter(al => !al.acknowledged && assets.some(a => a.id === al.equipmentId));
+    const active = this.alerts().filter(al => isAlertActive(al) && assets.some(a => a.id === al.equipmentId));
     const origin = this.demo() ? 'Demonstração' : 'Telemetria integrada';
     const series = live.length > 1 ? live.map(a => a.temperature) : [];
     const min = Math.floor(Math.min(0, ...series) / 5) * 5;

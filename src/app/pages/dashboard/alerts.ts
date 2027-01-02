@@ -3,6 +3,7 @@ import { fetchTelemetry } from './telemetry-client';
 import { focusStackedDetail } from './stacked-detail';
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import type { AlertIconKind, AlertItem, AlertSeverity, EquipmentAsset } from './dashboard.models';
+import { isAlertActive } from './dashboard.models';
 import type { SensorReading } from './telemetry-client';
 
 type AlertsTab = 'active' | 'history';
@@ -57,6 +58,16 @@ const ESCALATION_WAVE: readonly number[] = [
 
 function formatPt(value: number, digits = 1): string {
   return Number.isFinite(value) ? value.toFixed(digits).replace('.', ',') : '—';
+}
+
+function episodeDuration(milliseconds: number): string {
+  if (milliseconds < 0) return 'Indisponível';
+  if (milliseconds > 0 && milliseconds < 1000) return 'Menos de 1 s';
+  const seconds = Math.floor(milliseconds / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return [hours ? `${hours} h` : '', minutes ? `${minutes} min` : '', `${seconds % 60} s`]
+    .filter(Boolean).join(' ');
 }
 
 function parseMinutes(hhmm: string): number {
@@ -129,6 +140,23 @@ export class Alerts {
     });
   }
   protected readonly eventDate = (ts:number) => new Date(ts).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
+  private readonly episodeTime = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium',
+  });
+  protected readonly episode = computed(() => {
+    const alert = this.selectedAlert()?.raw;
+    if (this.demo() || alert?.openedAt === undefined || alert.closedAt === undefined) return null;
+    const end = alert.closedAt;
+    return {
+      ended: end !== null,
+      opening: this.episodeTime.format(alert.openedAt),
+      openingIso: new Date(alert.openedAt).toISOString(),
+      closing: end === null ? '' : this.episodeTime.format(end),
+      closingIso: end === null ? null : new Date(end).toISOString(),
+      duration: end === null ? '' : episodeDuration(end - alert.openedAt),
+      origin: alert.source === 'simulator' ? 'Simulador externo' : 'Sensor',
+    };
+  });
 
   readonly acknowledge = output<string>();
   readonly openMonitoring = output<AlertItem>();
@@ -142,7 +170,7 @@ export class Alerts {
   protected readonly sortBy = signal<AlertsSort>('priority');
 
   protected readonly activeCount = computed(
-    () => this.alerts().filter((a) => !a.acknowledged).length,
+    () => this.alerts().filter(isAlertActive).length,
   );
 
   protected readonly equipmentOptions = computed<readonly { id: string; label: string }[]>(() => {
@@ -231,7 +259,7 @@ export class Alerts {
     const sort = this.sortBy();
 
     const filtered = this.enrichedAlerts().filter((item) => {
-      if (Boolean(item.raw.acknowledged) !== isHistory) return false;
+      if (isAlertActive(item.raw) === isHistory) return false;
       if (eqFilter !== 'all' && item.raw.equipment !== eqFilter) return false;
       if (prioFilter !== 'all' && item.severity !== prioFilter) return false;
       return true;

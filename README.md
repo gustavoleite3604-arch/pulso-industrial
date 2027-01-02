@@ -66,6 +66,8 @@ Em **Monitoramento → Ver histórico**, escolha **Acima do limite** para locali
 
 Ultrapassar o limite abre um episódio por unidade, ativo e métrica. Uma leitura nova no limite ou abaixo dele encerra o episódio. Leituras atrasadas enriquecem o histórico sem alterar o episódio atual. Marcar um alerta como lido vale para a sessão do painel. O episódio permanece no banco.
 
+Em **Alertas** no modo integrado, o reconhecimento marca a leitura pelo operador e mantém o episódio na aba **Ativos** enquanto estiver em aberto. O **Histórico** mostra episódios encerrados, com horário de abertura, retorno ao limite e duração entre as duas leituras registradas. Essa duração descreve o episódio observado. Ela não confirma operação contínua acima do limite entre as amostras. O modo demonstrativo mantém o fluxo de reconhecimento com dados de exemplo.
+
 O arquivo `telemetry.sqlite` fica no mesmo diretório de dados definido em `PULSO_DATA_DIR` ou, por padrão, em `.pulso-data`. O histórico cresce com a ingestão e não expira automaticamente. Use diretórios separados para testar o simulador e operar com sensores físicos.
 
 Em **Alertas → Agendar manutenção**, o formulário inclui um resumo da ocorrência selecionada. Ao confirmar, a ordem em **Manutenção** mantém uma cópia do valor, do limite, do horário e da origem disponíveis no alerta. Agendamentos manuais continuam sem contexto de alerta. As ordens agendadas continuam armazenadas no navegador, separadas por planta e modo de telemetria.

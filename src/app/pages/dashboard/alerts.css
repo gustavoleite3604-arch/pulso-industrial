@@ -460,6 +460,37 @@ svg {
   color: #3a4f65;
 }
 
+.episode-summary {
+  margin-top: 12px;
+  border: 1px solid #d8e3ed;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #f6f9fc;
+  color: #21384f;
+  font-size: 0.92em;
+}
+.episode-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+.episode-heading strong {
+  padding: 0.23em 0.55em;
+  border-radius: 6px;
+  color: #783710;
+  background: #ffedd5;
+}
+.episode-heading strong.closed { color: #176044; background: #dcf4e9; }
+.episode-heading span, .episode-summary dt { color: #415872; }
+.episode-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55em 1.15em;
+  margin: 0.65em 0 0;
+}
+.episode-summary dt { font-size: 0.86em; }
+.episode-summary dd { margin: 0.12em 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .hero-reading {
   display: flex;
   align-items: center;

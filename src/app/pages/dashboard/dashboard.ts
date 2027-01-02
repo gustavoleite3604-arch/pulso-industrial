@@ -39,6 +39,7 @@ import {
 } from './dashboard-chart.utils';
 import {
   AlertItem,
+  isAlertActive,
   AnomalyAlertView,
   BrandConfig,
   DonutArcView,
@@ -506,10 +507,11 @@ export class Dashboard {
         metricBadge: valText,
         time: this.sensorTime(alert.openedAt),
         openedAt: alert.openedAt,
+        closedAt: alert.closedAt,
         source: alert.source,
         message: `${label}: ${this.number(alert.value, 2)} ${unit} · Limite: ${this.number(alert.threshold, 2)} ${unit}${alert.closedAt === null ? '' : ' · Normalizado'}${alert.source === 'simulator' ? ' · Simulador' : ''}`,
         severity: temperature ? 'critical' : 'warning',
-        acknowledged: this.readAlertIds().has(id) || alert.closedAt !== null,
+        acknowledged: this.readAlertIds().has(id),
         iconKind: temperature ? 'alert-triangle' : 'pulse',
         currentValue: alert.value,
         limitValue: alert.threshold,
@@ -686,7 +688,7 @@ export class Dashboard {
   });
 
   protected readonly unacknowledgedAlertsCount = computed<number>(
-    () => this.alerts().filter((a) => !a.acknowledged).length,
+    () => this.alerts().filter((a) => isAlertActive(a) && !a.acknowledged).length,
   );
 
   protected readonly navItems = computed<readonly NavItem[]>(() => {

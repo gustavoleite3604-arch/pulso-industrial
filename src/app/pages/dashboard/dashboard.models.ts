@@ -260,6 +260,7 @@ export type AlertIconKind = 'alert-triangle' | 'pulse' | 'calendar' | 'battery';
 
 export interface AlertItem {
   readonly openedAt?: number;
+  readonly closedAt?: number | null;
   readonly source?: 'sensor' | 'simulator';
   readonly id: string;
   readonly equipmentId: string;
@@ -276,6 +277,10 @@ export interface AlertItem {
   readonly limitValue?: number;
   readonly unit?: string;
   readonly deltaLabel?: string;
+}
+
+export function isAlertActive(alert: AlertItem): boolean {
+  return alert.closedAt === undefined ? !alert.acknowledged : alert.closedAt === null;
 }
 
 export interface MaintenanceAlertContext {

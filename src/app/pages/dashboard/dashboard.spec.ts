@@ -16,6 +16,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
   let unavailable: boolean;
   let recordedAgo: number;
   let receiptOffset: number | null;
+  let alertEpisode: 'none' | 'open' | 'closed';
   let historyWithGap: boolean;
   let source: 'sensor' | 'simulator';
   let reviewQueries: URLSearchParams[];
@@ -25,6 +26,7 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     unavailable = false;
     recordedAgo = 0;
     receiptOffset = null;
+    alertEpisode = 'none';
     historyWithGap = false;
     source = 'simulator';
     reviewQueries = [];
@@ -61,8 +63,13 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
       const samples = mode === 'integrated' ? [reading] : [];
       const older = { ...reading, recordedAt: recordedAt - 10 * 60_000 };
       const gap = { from: older.recordedAt, to: reading.recordedAt };
+      const alerts = alertEpisode === 'none' ? [] : [{
+        id: 7, assetId: 'eq-102', metric: 'temperatureC', value: 93.2, threshold: 85,
+        source: 'simulator', openedAt: 1_799_000_000_000,
+        closedAt: alertEpisode === 'closed' ? 1_799_000_120_000 : null,
+      }];
       return Response.json({
-        ...params, mode, latest: samples, alerts: [],
+        ...params, mode, latest: samples, alerts,
         history: historyWithGap ? [older, reading] : samples,
         ...(historyWithGap ? { chartGaps: [gap] } : {}),
         sensorMaxAgeMsByAsset: { 'eq-102': 2100000 },
@@ -364,6 +371,45 @@ describe('Dashboard (Real-time telemetry, interactive charts & 3D Pump Viewer)',
     await fixture.whenStable();
     return page.querySelector<HTMLElement>('app-alerts')!;
   }
+
+  it('keeps an acknowledged integrated episode active until a recorded return to the limit', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    alertEpisode = 'open';
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openAlerts();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(panel.querySelector('.episode-summary')?.textContent).toContain('Episódio em aberto');
+    });
+    const button = panel.querySelector<HTMLButtonElement>('.detail-actions .primary-action')!;
+    button.click();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+    expect(panel.querySelector('.status-tabs button.active')?.textContent).toContain('Ativos (1)');
+    expect(panel.querySelector('.episode-summary time')).toBeTruthy();
+    expect(panel.querySelector('.episode-summary')?.textContent).not.toContain('Duração registrada');
+  });
+
+  it('shows the closure and recorded duration for an unacknowledged historical episode', async () => {
+    fixture.destroy();
+    mode = 'integrated';
+    alertEpisode = 'closed';
+    fixture = TestBed.createComponent(Dashboard);
+    await fixture.whenStable();
+    const panel = await openAlerts();
+    panel.querySelectorAll<HTMLButtonElement>('.status-tabs button')[1].click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const cycle = panel.querySelector('.episode-summary');
+      expect(cycle?.textContent).toContain('Episódio encerrado');
+      expect(cycle?.textContent).toContain('Simulador externo');
+      expect(cycle?.textContent).toContain('2 min 0 s');
+      expect(cycle?.querySelectorAll('time')).toHaveLength(2);
+      expect(panel.querySelector('.detail-actions .primary-action')?.textContent).toContain('Reconhecer alerta');
+    });
+  });
 
   it('stores alert context and opens the same linked order after completion', async () => {
     const key = 'pulso-industrial.maintenance.v1';

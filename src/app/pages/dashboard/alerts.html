@@ -118,7 +118,7 @@
               ? 'API de telemetria indisponível.'
               : tab() === 'active'
                 ? 'Nenhum alerta ativo para os filtros selecionados.'
-                : 'Nenhum alerta reconhecido no histórico.'
+                : demo() ? 'Nenhum alerta reconhecido no histórico.' : 'Nenhum episódio encerrado no histórico.'
           }}
         </p>
       }
@@ -138,11 +138,29 @@
           </svg>
           <span>{{ active.severityLabel }}</span>
         </span>
-        <time class="detail-date">{{ active.raw.openedAt ? eventDate(active.raw.openedAt) : 'Hoje' }}, {{ active.time }}</time>
+        @if (!episode()) {
+          <time class="detail-date">{{ active.raw.openedAt ? eventDate(active.raw.openedAt) : 'Hoje' }}, {{ active.time }}</time>
+        }
       </div>
 
       <h2 class="detail-title">{{ active.title }}</h2>
       <p class="detail-asset">{{ active.detailSubtitle }}</p>
+
+      @if (episode(); as timeline) {
+        <section class="episode-summary" aria-label="Ciclo do alerta">
+          <div class="episode-heading">
+            <strong [class.closed]="timeline.ended">{{ timeline.ended ? 'Episódio encerrado' : 'Episódio em aberto' }}</strong>
+            <span>{{ timeline.origin }}</span>
+          </div>
+          <dl>
+            <div><dt>Abertura · Brasília</dt><dd><time [attr.datetime]="timeline.openingIso">{{ timeline.opening }}</time></dd></div>
+            @if (timeline.closingIso) {
+              <div><dt>Retorno ao limite</dt><dd><time [attr.datetime]="timeline.closingIso">{{ timeline.closing }}</time></dd></div>
+              <div><dt>Duração registrada</dt><dd>{{ timeline.duration }}</dd></div>
+            }
+          </dl>
+        </section>
+      }
 
       <div class="hero-reading" [class]="active.severity">
         <strong>{{ active.heroValue }}</strong>
